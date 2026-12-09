@@ -50,8 +50,56 @@
 		Each one is backed by the specification, or by a live request to real <strong><abbr title="AT-Protocol">ATProto</abbr></strong> servers (made in November 2026).
 	</p>
 	<section>
-		<h1>Handles</h1>
+		<h1>General</h1>
 		<ol>
+			<li>
+				<p><strong>There is one Bluesky implementation.</strong></p>
+				<p>
+					There are at least 5, and they disagree with each other.
+					In the <a target="_blank" href="https://github.com/bluesky-social/atproto">bluesky-social/atproto</a> repository alone, 4 separate TypeScript packages validate <strong><abbr title="decentralized identifier">DID</abbr>s</strong> or read <strong><abbr title="decentralized identifier">DID</abbr> documents</strong> — <code>@atproto/syntax</code>, <code>@atproto/did</code>, <code>@atproto/common-web</code>, and <code>@atproto/identity</code>.
+					And then there is <a target="_blank" href="https://github.com/bluesky-social/indigo">indigo</a>, Bluesky's Go code, written separately.
+				</p>
+				<p>
+					Bluesky says so itself.
+					<code>@atproto/common-web</code>'s <strong><abbr title="decentralized identifier">DID</abbr> document</strong> code carries the comment “<code>@deprecated</code> Use <code>DidDocument</code> from <code>@atproto/did</code> instead as it applies stricter (and more spec-compliant) validation” — and <code>@atproto/identity</code> calls the deprecated one anyway.
+				</p>
+				<p>
+					Here is some of what the TypeScript and the Go disagree about, in <strong><abbr title="decentralized identifier">DID</abbr></strong> handling alone:
+				</p>
+				<figure>
+					<table>
+						<thead>
+							<tr>
+								<th>What the specification says</th>
+								<th>TypeScript</th>
+								<th>indigo (Go)</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr><td>A key's <code>controller</code> must be “matching the <abbr title="decentralized identifier">DID</abbr> itself”</td><td>never looks at <code>controller</code></td><td>throws out keys that fail it</td></tr>
+							<tr><td>The <abbr title="Personal Data Server">PDS</abbr> service's <code>type</code> must match <code>AtprotoPersonalDataServer</code></td><td>checks it</td><td>does not — the source says <code>// TODO</code></td></tr>
+							<tr><td>Tell “not found” apart from “resolution failed”</td><td>no — for <code>did:web</code>, <em>any</em> error is “not found”</td><td>yes — only a <code>404</code> is “not found”</td></tr>
+							<tr><td><code>did:web:localhost</code> is allowed, for development</td><td>resolves it</td><td>refuses it, before any request</td></tr>
+							<tr><td>The handle is the first <em>syntactically valid</em> <code>at://</code> in <code>alsoKnownAs</code></td><td>takes the first <code>at://</code>, valid or not</td><td>skips the invalid ones</td></tr>
+							<tr><td>A legacy key is uncompressed bytes, <code>base58btc</code>, <code>z</code> prefix</td><td>accepts 7 other multibase prefixes too</td><td><code>z</code> only</td></tr>
+						</tbody>
+					</table>
+				</figure>
+				<p>
+					Not one of those rows has both of them agreeing with the specification.
+					So “what does Bluesky do?” has no single answer — and matching one of them is not the same as being correct.
+					Read the specification, and check against the <a target="_blank" href="https://github.com/bluesky-social/atproto-interop-tests">interop test vectors</a>.
+				</p>
+				<p>
+					(And this is just <strong><abbr title="decentralized identifier">DID</abbr></strong> handling.
+					It happens elsewhere too — see <a href="#nsid-length">item 49</a>, where the specification, the official test vectors, and Bluesky's TypeScript and Go give 3 different answers for <abbr title="Namespaced Identifier">NSID</abbr> length.)
+				</p>
+			</li>
+		</ol>
+	</section>
+	<section>
+		<h1>Handles</h1>
+		<ol start="2">
 			<li>
 				<p><strong>A user's handle never changes.</strong></p>
 				<p>
@@ -199,7 +247,7 @@
 	</section>
 	<section>
 		<h1>DIDs</h1>
-		<ol start="15">
+		<ol start="16">
 			<li>
 				<p><strong>Every <abbr title="decentralized identifier">DID</abbr> is a <code>did:plc</code>.</strong></p>
 				<p>
@@ -231,7 +279,7 @@
 				<p>
 					(This is about <strong><abbr title="decentralized identifier">DID</abbr>s</strong> in <em>protocol data</em> — records, tokens, <abbr title="Application Programming Interface">API</abbr> responses.
 					As a <abbr title="Uniform Resource Identifier">URI</abbr>, the <code>did:</code> scheme is case-insensitive, so <code>DID:</code> means the same thing — but <abbr title="AT-Protocol">ATProto</abbr> requires the normalized, lowercase form there.
-					<strong><abbr title="decentralized identifier">DID</abbr>s</strong> typed in by a user may be normalized; see item 2.
+					<strong><abbr title="decentralized identifier">DID</abbr>s</strong> typed in by a user may be normalized; see item 3.
 					And, even under the general <strong><abbr title="decentralized identifier">DID</abbr></strong> syntax, the method name must be lowercase, so <code>did:PLC:…</code> is invalid on its own.)
 				</p>
 			</li>
@@ -289,7 +337,7 @@
 	</section>
 	<section>
 		<h1>Personal Data Servers</h1>
-		<ol start="22">
+		<ol start="23">
 			<li>
 				<p><strong>“Personal” Data Server means one server per person.</strong></p>
 				<p>
@@ -365,7 +413,7 @@
 	</section>
 	<section>
 		<h1>Records and Repositories</h1>
-		<ol start="30">
+		<ol start="31">
 			<li>
 				<p><strong>Every record on the network is a Bluesky post.</strong></p>
 				<p>
@@ -584,7 +632,7 @@ equipment.rpg.item
 	</section>
 	<section>
 		<h1>NSIDs and Lexicons</h1>
-		<ol start="46">
+		<ol start="47">
 			<li>
 				<p><strong>An <abbr title="Namespaced Identifier">NSID</abbr> is an address you can fetch.</strong></p>
 				<p>
@@ -599,7 +647,7 @@ equipment.rpg.item
 					“Implementations should not force-lowercase NSIDs.”
 				</p>
 			</li>
-			<li>
+			<li id="nsid-length">
 				<p><strong>Implementations reject an <abbr title="Namespaced Identifier">NSID</abbr> whose Internet domain part is longer than 253 characters.</strong></p>
 				<p>
 					The specification says 253 — but the official test vectors list a 283-character one as valid, and Bluesky's TypeScript and Go code only check the 317-character total.
@@ -637,7 +685,7 @@ equipment.rpg.item
 	</section>
 	<section>
 		<h1>XRPC</h1>
-		<ol start="53">
+		<ol start="54">
 			<li>
 				<p><strong>You need a special library to talk <abbr title="AT-Protocol">ATProto</abbr>.</strong></p>
 				<p>
@@ -676,7 +724,7 @@ equipment.rpg.item
 	</section>
 	<section>
 		<h1>The Network</h1>
-		<ol start="58">
+		<ol start="59">
 			<li>
 				<p><strong>There is one firehose.</strong></p>
 				<p>
@@ -775,7 +823,7 @@ equipment.rpg.item
 		<p>
 			(Falsehoods that come from comparing <strong><abbr title="AT-Protocol">ATProto</abbr></strong> with <a href="/activitypub/">ActivityPub</a>, the <a href="/fediverse/">Fediverse</a>, and Mastodon.)
 		</p>
-		<ol start="68">
+		<ol start="69">
 			<li>
 				<p><strong>Unlike ActivityPub (and the Fediverse, and Mastodon), <abbr title="AT-Protocol">ATProto</abbr> does not use <abbr title="JavaScript Object Notation for Linked Data">JSON-LD</abbr>.</strong></p>
 				<p>
@@ -887,7 +935,7 @@ equipment.rpg.item
 		<p>
 			(These are about the <strong><a href="../space/">spaces</a></strong> proposal, which is not yet part of the specification.)
 		</p>
-		<ol start="76">
+		<ol start="77">
 			<li>
 				<p><strong>Space data is encrypted.</strong></p>
 				<p>
