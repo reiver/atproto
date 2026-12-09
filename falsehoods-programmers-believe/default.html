@@ -92,7 +92,7 @@
 				</p>
 				<p>
 					(And this is just <strong><abbr title="decentralized identifier">DID</abbr></strong> handling.
-					It happens elsewhere too — see <a href="#nsid-length">item 49</a>, where the specification, the official test vectors, and Bluesky's TypeScript and Go give 3 different answers for <abbr title="Namespaced Identifier">NSID</abbr> length.)
+					It happens elsewhere too — see <a href="#nsid-length">item 51</a>, where the specification, the official test vectors, and Bluesky's TypeScript and Go give 3 different answers for <abbr title="Namespaced Identifier">NSID</abbr> length.)
 				</p>
 			</li>
 		</ol>
@@ -300,6 +300,64 @@
 				</p>
 			</li>
 			<li>
+				<p><strong><abbr title="AT-Protocol">ATProto</abbr> correctly supports <abbr title="decentralized identifier">DID</abbr>s.</strong></p>
+				<p>
+					<abbr title="AT-Protocol">ATProto</abbr> rejects <strong><abbr title="decentralized identifier">DID</abbr>s</strong> that the W3C <strong><abbr title="decentralized identifier">DID</abbr></strong> specification says are valid.
+				</p>
+				<p>
+					The W3C grammar is <code>did = "did:" method-name ":" method-specific-id</code>, written in the <abbr title="Augmented Backus-Naur Form">ABNF</abbr> of <a target="_blank" href="https://www.rfc-editor.org/rfc/rfc5234#section-2.3"><abbr title="Request for Comments">RFC</abbr> 5234</a> — where a quoted string is <em>case-insensitive</em>.
+					So <code>DID:plc:…</code> is a conforming <strong><abbr title="decentralized identifier">DID</abbr></strong>.
+					And <a target="_blank" href="https://www.rfc-editor.org/rfc/rfc3986#section-3.1"><abbr title="Request for Comments">RFC</abbr> 3986</a> says an implementation “should accept uppercase letters as equivalent to lowercase in scheme names … for the sake of robustness”.
+					<abbr title="AT-Protocol">ATProto</abbr> does neither — it says “The URI starts with lowercase <code>did:</code>”, and its own test vectors list <code>DID:method:val</code> as invalid.
+				</p>
+				<p>
+					The W3C grammar did not do that by accident.
+					A method name is written there as the explicit range <code>method-char = %x61-7A / DIGIT</code> — lowercase only, no ambiguity.
+					The <code>"did:"</code> prefix is written as a quoted string, which is not.
+					<abbr title="AT-Protocol">ATProto</abbr> treats both as lowercase-only anyway.
+				</p>
+				<p>
+					And it is not only the casing.
+					The W3C grammar allows digits in a method name, so <code>did:m123:val</code> conforms — <abbr title="AT-Protocol">ATProto</abbr> lists it as invalid.
+					The W3C specification sets no maximum length — <abbr title="AT-Protocol">ATProto</abbr> caps a <strong><abbr title="decentralized identifier">DID</abbr></strong> at 2048 characters.
+				</p>
+				<p>
+					So a <strong><abbr title="decentralized identifier">DID</abbr></strong> validator written from the <strong><abbr title="decentralized identifier">DID</abbr></strong> specification is wrong in <abbr title="AT-Protocol">ATProto</abbr>, and an <abbr title="AT-Protocol">ATProto</abbr> one is wrong everywhere else.
+					What <abbr title="AT-Protocol">ATProto</abbr> supports is its own dialect of <strong><abbr title="decentralized identifier">DID</abbr></strong>, not <strong><abbr title="decentralized identifier">DID</abbr></strong>.
+				</p>
+			</li>
+			<li>
+				<p><strong>OK, but <abbr title="AT-Protocol">ATProto</abbr> correctly supports the 2 <abbr title="decentralized identifier">DID</abbr> methods it does bless.</strong></p>
+				<p>
+					The <code>did:web</code> method specification gives 3 examples of a <code>did:web</code>.
+					<abbr title="AT-Protocol">ATProto</abbr> rejects 2 of them:
+				</p>
+				<figure>
+					<table>
+						<thead>
+							<tr>
+								<th>From the <code>did:web</code> specification</th>
+								<th>In <abbr title="AT-Protocol">ATProto</abbr></th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr><td><code>did:web:w3c-ccg.github.io</code></td><td>valid</td></tr>
+							<tr><td><code>did:web:w3c-ccg.github.io:user:alice</code></td><td>rejected — it has a path</td></tr>
+							<tr><td><code>did:web:example.com%3A3000</code></td><td>rejected — it has a port, and is not <code>localhost</code></td></tr>
+						</tbody>
+					</table>
+				</figure>
+				<p>
+					The <code>did:web</code> specification says “Directories and subdirectories MAY optionally be included, delimited by colons rather than slashes”, and “A port MAY be included and the colon MUST be percent encoded”.
+					<abbr title="AT-Protocol">ATProto</abbr> says “only hostname-level <code>did:web</code> <abbr title="decentralized identifier">DID</abbr>s are supported: path-based <abbr title="decentralized identifier">DID</abbr>s are not supported”, and allows a port only for <code>localhost</code>, and only in testing and development.
+				</p>
+				<p>
+					So <abbr title="AT-Protocol">ATProto</abbr> does not support <code>did:web</code>.
+					It supports a subset of <code>did:web</code> that it has never given a name to.
+					A <code>did:web</code> that every other <strong><abbr title="decentralized identifier">DID</abbr></strong> tool on the Internet resolves can be one <abbr title="AT-Protocol">ATProto</abbr> refuses to look at; see item 17.
+				</p>
+			</li>
+			<li>
 				<p><strong>A <code>did:plc</code>'s <abbr title="decentralized identifier">DID</abbr> document never changes.</strong></p>
 				<p>
 					The <strong><abbr title="decentralized identifier">DID</abbr></strong> never changes — but its <strong><abbr title="decentralized identifier">DID</abbr> document</strong> can.
@@ -337,7 +395,7 @@
 	</section>
 	<section>
 		<h1>Personal Data Servers</h1>
-		<ol start="23">
+		<ol start="25">
 			<li>
 				<p><strong>“Personal” Data Server means one server per person.</strong></p>
 				<p>
@@ -413,7 +471,7 @@
 	</section>
 	<section>
 		<h1>Records and Repositories</h1>
-		<ol start="31">
+		<ol start="33">
 			<li>
 				<p><strong>Every record on the network is a Bluesky post.</strong></p>
 				<p>
@@ -632,7 +690,7 @@ equipment.rpg.item
 	</section>
 	<section>
 		<h1>NSIDs and Lexicons</h1>
-		<ol start="47">
+		<ol start="49">
 			<li>
 				<p><strong>An <abbr title="Namespaced Identifier">NSID</abbr> is an address you can fetch.</strong></p>
 				<p>
@@ -685,7 +743,7 @@ equipment.rpg.item
 	</section>
 	<section>
 		<h1>XRPC</h1>
-		<ol start="54">
+		<ol start="56">
 			<li>
 				<p><strong>You need a special library to talk <abbr title="AT-Protocol">ATProto</abbr>.</strong></p>
 				<p>
@@ -724,7 +782,7 @@ equipment.rpg.item
 	</section>
 	<section>
 		<h1>The Network</h1>
-		<ol start="59">
+		<ol start="61">
 			<li>
 				<p><strong>There is one firehose.</strong></p>
 				<p>
@@ -823,7 +881,7 @@ equipment.rpg.item
 		<p>
 			(Falsehoods that come from comparing <strong><abbr title="AT-Protocol">ATProto</abbr></strong> with <a href="/activitypub/">ActivityPub</a>, the <a href="/fediverse/">Fediverse</a>, and Mastodon.)
 		</p>
-		<ol start="69">
+		<ol start="71">
 			<li>
 				<p><strong>Unlike ActivityPub (and the Fediverse, and Mastodon), <abbr title="AT-Protocol">ATProto</abbr> does not use <abbr title="JavaScript Object Notation for Linked Data">JSON-LD</abbr>.</strong></p>
 				<p>
@@ -935,7 +993,7 @@ equipment.rpg.item
 		<p>
 			(These are about the <strong><a href="../space/">spaces</a></strong> proposal, which is not yet part of the specification.)
 		</p>
-		<ol start="77">
+		<ol start="79">
 			<li>
 				<p><strong>Space data is encrypted.</strong></p>
 				<p>
