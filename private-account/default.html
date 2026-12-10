@@ -1437,15 +1437,14 @@ for each in-scope public record at at://D/C/R, newest first:
 		<section>
 			<h1>Write First, Delete Second</h1>
 			<p>
-				Always.
+				Always, always, always — write first, and then delete second.
+				Write the new record first, and then delete the old record second.
 			</p>
 			<p>
-				A crash between the two leaves the record in both places.
-				That is untidy, but it loses nothing and heals itself on the next run.
-				The reverse order risks losing the record permanently.
-			</p>
-			<p>
-				So: a record lives in exactly one place in the <em>steady state</em>, and the duplicate is a declared, bounded, legal transient.
+				If the transfer crashes in the middle of it, you would have records in both places — one private, one public.
+				This is better than the alternative — both deleted, the record is gone forever!
+				You can fix having 2 records — by just restarting the transfer.
+				You cannot fix the record being gone forever.
 			</p>
 		</section>
 		<section>
