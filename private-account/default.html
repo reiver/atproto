@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" vocab="https://schema.org/" typeof="TechArticle" class="article">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="/text-readability/readmode.css" />
+<title>AT-Protocol (ATProto): Private Accounts</title>
+<meta name="author" content="Charles Iliya Krempeaux" />
+<meta name="category" content="access control" />
+<meta name="category" content="atomsphere" />
+<meta name="category" content="atproto" />
+<meta name="category" content="atproto spaces" />
+<meta name="category" content="open social web" />
+<meta name="category" content="permissioned data" />
+<meta name="category" content="privacy" />
+<meta name="category" content="private account" />
+<meta name="category" content="private data" />
+<meta name="category" content="social web" />
+<meta name="category" content="spaces" />
+</head>
+<body>
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+	<ol>
+		<li><a href="/">Home</a></li>
+		<li><a href="../">AT-Protocol (<abbr title="AT-Protocol">ATProto</abbr>)</a></li>
+		<li><a href="./" aria-current="page">Private Accounts</a></li>
+	</ol>
+</nav>
+
+<main>
+<article>
+	<header>
+		<hgroup>
+			<h1 property="headline">Private Accounts on <abbr title="AT-Protocol">ATProto</abbr></h1>
+			<p>
+				a design for “locked” accounts, built on <abbr title="AT-Protocol">ATProto</abbr> Spaces
+			</p>
+		</hgroup>
+		<p>
+			by <a href="https://reiver.link/">Charles Iliya Krempeaux</a>
+		</p>
+	</header>
+	<p>
+		On Twitter (X), you can <em>protect</em> your account.
+		On Instagram, you can make it <em>private</em>.
+		In both cases the rule is the same: only people you have approved can see what you post.
+	</p>
+	<p>
+		The <strong>AT-Protocol</strong> (<strong><abbr title="AT-Protocol">ATProto</abbr></strong>) has nothing (yet) like this.
+		Every post, every like, every follow is public, and always has been.
+	</p>
+	<p>
+		<strong><a href="../space/"><abbr title="AT-Protocol">ATProto</abbr> Spaces</a></strong> — a proposed addition to <strong><abbr title="AT-Protocol">ATProto</abbr></strong> for data that is not public — finally make a private account <em>possible</em>.
+		But, <strong><abbr title="AT-Protocol">ATProto</abbr> Spaces</strong> do not give you one.
+		They give you an access-control boundary, and leave the rest to you.
+		But, <strong><abbr title="AT-Protocol">ATProto</abbr> Spaces</strong> makes it possible for us to design a way adding <strong>private accounts</strong> to <abbr title="AT-Protocol">ATProto</abbr>.
+	</p>
+	<p>
+		<mark>This article is a design for <strong>private accounts for <abbr title="AT-Protocol">ATProto</abbr></strong>.</mark>
+	</p>
+	<p>
+		<strong>Note!</strong>
+		This is a <em>design</em>, and not a description of something that exists (yet).
+		Nobody has implemented it (yet).
+		<strong><abbr title="AT-Protocol">ATProto</abbr> Spaces</strong> themselves are still a <a href="https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md">proposal</a>, not part of the <strong><abbr title="AT-Protocol">ATProto</abbr></strong> specification, and the proposal says its own details are “likely to change”.
+	</p>
+	<p>
+		It also helps to know what Bluesky has said about this.
+		In 2023 they said <strong><abbr title="AT-Protocol">ATProto</abbr></strong> “only supports public content”.
+		In February 2025 they were more specific:
+	</p>
+	<blockquote>
+		<p>
+			you don't move data between public repos and namespaces
+		</p>
+		<p>
+			You do not toggle an account between public and private.
+		</p>
+	</blockquote>
+	<p>
+		We are about to change that 🙂
+	</p>
+	<p>
+		Asked about turning a shared draft into a published post, they said public-to-private “would not really work” — you can copy the content, but the result is “not the same post”.
+	</p>
+	<p>
+		<mark>This design disagrees with that last part.</mark>
+		Most of this article is about why the result <em>can</em> be the same post, and what it costs to make it so.
+	</p>
+	<section>
+		<h1>What You Need To Know About <abbr title="AT-Protocol">ATProto</abbr></h1>
+		<p>
+			If you already know <strong><abbr title="AT-Protocol">ATProto</abbr></strong>, skip to <a href="#the-problem">The Problem</a>.
+			This section is the minimum needed to follow the rest.
+		</p>
+		<section>
+			<h1>Repositories and Records</h1>
+			<p>
+				Every <strong><abbr title="AT-Protocol">ATProto</abbr></strong> account owns one <strong>repository</strong> — a signed, public collection of <strong>records</strong>.
+				A <strong>record</strong> is a small <abbr title="JavaScript Object Notation">JSON</abbr>-like object.
+				A post is a record.
+				A like is a record.
+				A follow is a record.
+				A profile is a record.
+			</p>
+			<p>
+				The repository lives on a server called a <strong><a href="../service/pds/">Personal Data Server</a></strong> (<strong><abbr title="Personal Data Server">PDS</abbr></strong>).
+				Most <strong><abbr title="Personal Data Server">PDS</abbr>es</strong> host many thousands of accounts.
+				(Although somoe host just one account.)
+			</p>
+			<p>
+				Inside a repository, every record has a path with exactly two parts:
+			</p>
+			<figure>
+				<pre>
+app.bsky.feed.post/3mwcj3b6uak2f
+└────────┬───────┘ └──────┬─────┘
+     collection        record key
+				</pre>
+			</figure>
+			<p>
+				The <strong>collection</strong> is an <strong><a href="../nsid/"><abbr title="Namespaced Identifier">NSID</abbr></a></strong> — a reversed domain name plus a type name, like a Java package.
+				<code>app.bsky.feed.post</code> means “the <code>post</code> type, defined by whoever controls <code>bsky.app</code>”.
+			</p>
+			<p>
+				The <strong>record key</strong> (<strong>rkey</strong>) names one record inside that collection.
+				Usually it is a <strong><abbr title="Timestamp Identifier">TID</abbr></strong> — a 13-character, sortable, base-32 encoding of a microsecond timestamp plus 10 random bits.
+				<code>3mwcj3b6uak2f</code> is a <strong><abbr title="Timestamp Identifier">TID</abbr></strong>.
+			</p>
+			<p>
+				Uniqueness is per <em>collection</em>, not per repository.
+				The same rkey may appear in two different collections in the same repository, and often does.
+				That is a deliberate feature called a <em>sidecar</em> relationship, and this design leans on it heavily.
+			</p>
+		</section>
+		<section>
+			<h1>Identity</h1>
+			<p>
+				An account has two identifiers.
+			</p>
+			<dl>
+				<dt>a handle</dt>
+				<dd>
+					<p>
+						an Internet domain, like <code>alice.example.com</code>.
+						Handles <em>change</em>. They can also be given up and taken by somebody else.
+						Never use a handle as a database key.
+					</p>
+				</dd>
+
+				<dt>a <strong><abbr title="decentralized identifier">DID</abbr></strong></dt>
+				<dd>
+					<p>
+						a <strong>decentralized identifier</strong>, like <code>did:plc:ragtjsm2j2vknwkz3zp4oxrd</code>.
+						This is permanent. It survives handle changes, and it survives moving to a different <strong><abbr title="Personal Data Server">PDS</abbr></strong>.
+					</p>
+					<p>
+						A <strong><abbr title="decentralized identifier">DID</abbr></strong> resolves to a <strong><abbr title="decentralized identifier">DID</abbr> document</strong>, which says which <strong><abbr title="Personal Data Server">PDS</abbr></strong> holds the repository and which public keys sign it.
+					</p>
+				</dd>
+			</dl>
+			<p>
+				Everything in this design is keyed on <strong><abbr title="decentralized identifier">DID</abbr>s</strong>, never handles.
+			</p>
+		</section>
+		<section>
+			<h1><abbr title="Uniform Resource Identifier">AT-URI</abbr>s</h1>
+			<p>
+				An <strong>AT-URI</strong> names one record anywhere in the network:
+			</p>
+			<figure>
+				<pre>
+at://did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f
+     └──────┬─────┘ └────────┬───────┘ └──────┬─────┘
+         authority        collection      record key
+				</pre>
+			</figure>
+			<p>
+				Three parts: who, what type, which one.
+				That is the whole scheme.
+			</p>
+		</section>
+		<section>
+			<h1><abbr title="Content IDentifier">CID</abbr>s and Strong References</h1>
+			<p>
+				Every record also has a <strong><abbr title="Content IDentifier">CID</abbr></strong> — a <strong>content identifier</strong>, which is a hash of the record's canonical bytes.
+				Change one byte and the <strong><abbr title="Content IDentifier">CID</abbr></strong> changes.
+			</p>
+			<p>
+				When one record points at another, it usually uses a <strong>strong reference</strong> (<code>strongRef</code>), which carries <em>both</em>:
+			</p>
+			<figure>
+				<pre>
+{
+  "uri": "at://did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f",
+  "cid": "bafyreibv5...zq4"
+}
+				</pre>
+			</figure>
+			<p>
+				The <abbr title="Uniform Resource Identifier">URI</abbr> says <em>where</em>. The <strong><abbr title="Content IDentifier">CID</abbr></strong> says <em>what</em>.
+			</p>
+			<p>
+				<mark>Remember this. The whole design turns on it.</mark>
+			</p>
+		</section>
+		<section>
+			<h1>The Fact That Makes This Hard</h1>
+			<p>
+				Here is the part that surprises people coming from other social networks.
+			</p>
+			<p>
+				<mark>When Bob likes Alice's post, the like record is stored in <em>Bob's</em> repository, not Alice's.</mark>
+			</p>
+			<p>
+				So is Bob's reply. So is Bob's repost. So is Bob's quote post.
+				Each one is a record in Bob's repository containing a <code>strongRef</code> that points <em>at</em> Alice.
+			</p>
+			<p>
+				Alice does not own them. Alice cannot delete them. Alice cannot even see all of them without asking an indexing service.
+			</p>
+			<p>
+				Two more facts in the same family:
+			</p>
+			<ul>
+				<li>Deleting a record leaves <em>no tombstone</em>. The specification is explicit: deletion happens “without leaving a trace”.</li>
+				<li>Deleting a record does not remove it from the Internet. Copies already exist in relays, indexes, archives, and other people's caches.</li>
+			</ul>
+			<p>
+				Everything difficult about private accounts on <strong><abbr title="AT-Protocol">ATProto</abbr></strong> follows from those three facts.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>What You Need To Know About Spaces</h1>
+		<p>
+			The <strong><a href="../space/">Spaces</a></strong> article covers this in full.
+			Here is what matters for private accounts.
+		</p>
+		<section>
+			<h1>A Space Is A Boundary, Not A Server</h1>
+			<p>
+				A <strong>space</strong> is a set of records plus a rule about who may read them.
+				It is <em>not</em> a place.
+				Each member's records for a <strong>space</strong> stay in a <strong>space repo</strong> on that member's <em>own</em> <strong><abbr title="Personal Data Server">PDS</abbr></strong>.
+			</p>
+			<p>
+				A <strong>space</strong> is named by 3 things:
+			</p>
+			<dl>
+				<dt>space authority</dt>
+				<dd><p>a <strong><abbr title="decentralized identifier">DID</abbr></strong> — who decides who may read. For a private account, this is the user's own <strong><abbr title="decentralized identifier">DID</abbr></strong>.</p></dd>
+
+				<dt>space type</dt>
+				<dd><p>an <strong><abbr title="Namespaced Identifier">NSID</abbr></strong> — what kind of <strong>space</strong> this is. Also the thing a user consents to in OAuth.</p></dd>
+
+				<dt>space key (<code>skey</code>)</dt>
+				<dd><p>a string telling apart <strong>spaces</strong> of the same type under the same authority. Same syntax as a record key.</p></dd>
+			</dl>
+			<p>
+				Put those together with an author, a collection, and a record key, and you have the address of a record in a <strong>space</strong>:
+			</p>
+			<figure>
+				<pre>
+at:space/{spaceDid}/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
+         └────────────────┬──────────────┘ └──────────────┬─────────────┘
+                      the space                    a record in it
+				</pre>
+			</figure>
+			<p>
+				<strong>Note!</strong>
+				The prefix has changed more than once.
+				An early design used a new <code>ats://</code> scheme.
+				A later one used <code>at://</code> with a literal <code>space</code> path segment — that is the form documented in the <a href="../space/">Spaces</a> article, as of November 2026.
+				The proposal now uses <code>at:space/</code>, reusing the <code>at</code> scheme with <code>space/</code> in place of the <code>//</code> authority, and says plainly: “There is no <code>at://</code> form of a space URI.”
+			</p>
+			<p>
+				This article uses the current form.
+				<mark>Nothing in this design depends on the spelling</mark> — only on the six components and their order, which have been stable since May 2026.
+				Put the rendering and parsing of these <abbr title="Uniform Resource Identifier">URI</abbr>s behind one function and the churn costs you nothing.
+			</p>
+		</section>
+		<section>
+			<h1>Four Properties That Shape Everything</h1>
+			<dl>
+				<dt>Access control, not confidentiality</dt>
+				<dd>
+					<p>
+						<strong>Spaces</strong> are <em>not</em> end-to-end encrypted.
+						The proposal says so directly.
+						Your <strong><abbr title="Personal Data Server">PDS</abbr></strong>, and every application admitted to the <strong>space</strong>, reads the data in the clear.
+					</p>
+				</dd>
+
+				<dt>No signatures</dt>
+				<dd>
+					<p>
+						Public records are signed. <strong>Space</strong> records are not — they carry an ephemeral <abbr title="Message Authentication Code">MAC</abbr> instead, and the reader knows the key too.
+						This is deliberate: permissioned data “should not carry proof of authorship that survives a leak”.
+					</p>
+					<p>
+						The cost is that <strong>space</strong> data cannot prove who wrote it. A leaked copy proves nothing. So does a copy shown to a moderator.
+					</p>
+				</dd>
+
+				<dt>No firehose</dt>
+				<dd>
+					<p>
+						Public <strong><abbr title="AT-Protocol">ATProto</abbr></strong> has relays that stream every change in the network.
+						<strong>Spaces</strong> have none.
+						An application that wants <strong>space</strong> data must pull it from each member's <strong><abbr title="Personal Data Server">PDS</abbr></strong> directly, and gets told about changes by notification.
+					</p>
+				</dd>
+
+				<dt>Reads are all-or-nothing</dt>
+				<dd>
+					<p>
+						Read access is granted at the level of a whole <strong>space</strong>.
+						There is no per-record and no per-collection read gating.
+						If you can read one record in a <strong>space</strong>, you can read all of them.
+					</p>
+				</dd>
+			</dl>
+		</section>
+	</section>
+	<section id="the-problem">
+		<h1>The Problem</h1>
+		<p>
+			Alice has posted publicly for ten years. Today she makes her account private.
+		</p>
+		<p>
+			Her posts move out of her public repository and into a <strong>space</strong> only her approved followers can read.
+			So far, so good.
+		</p>
+		<p>
+			But three years ago, Bob liked one of those posts.
+			That like is a record in <em>Bob's</em> repository:
+		</p>
+		<figure>
+			<pre>
+at://did:plc:bob/app.bsky.feed.like/3kzab7xq2ml24
+
+  {
+    "$type": "app.bsky.feed.like",
+    "subject": {
+      "uri": "at://did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f",
+      "cid": "bafyreibv5...zq4"
+    },
+    "createdAt": "2023-08-14T19:04:11.000Z"
+  }
+			</pre>
+		</figure>
+		<p>
+			Alice cannot touch that record. It is Bob's.
+		</p>
+		<p>
+			The moment Alice deletes her public post, Bob's like points at nothing.
+			So does every reply in the thread. So does every repost. So does every quote post.
+		</p>
+		<p>
+			And because deletion leaves no tombstone, nobody can tell the difference between these four cases:
+		</p>
+		<ul>
+			<li>Alice deleted the post.</li>
+			<li>Alice made the post private.</li>
+			<li>The post was taken down.</li>
+			<li>Alice's <strong><abbr title="Personal Data Server">PDS</abbr></strong> is temporarily unreachable.</li>
+		</ul>
+		<p>
+			<mark>The question this design answers is: can the private post be named in a way that makes its public past obvious?</mark>
+		</p>
+		<p>
+			The answer is yes, it is nearly free, and it buys more than it first appears to.
+		</p>
+	</section>
+	<section id="shadow-invariant">
+		<h1>The Shadow Invariant</h1>
+		<p>
+			Start from a coincidence in the <abbr title="Uniform Resource Identifier">URI</abbr> shape.
+		</p>
+		<p>
+			A <strong>space</strong> record <abbr title="Uniform Resource Identifier">URI</abbr> contains an author <strong><abbr title="decentralized identifier">DID</abbr></strong>, a collection, and a record key — the same three things a public <abbr title="Uniform Resource Identifier">URI</abbr> contains.
+			And for a private account, the <strong>space authority</strong> is the user's own <strong><abbr title="decentralized identifier">DID</abbr></strong>, which is also the author.
+		</p>
+		<p>
+			So keep them the same:
+		</p>
+		<figure>
+			<pre>
+public:
+    at://did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f
+         └─────┬─────┘ └────────┬───────┘ └──────┬─────┘
+               A                B                C
+
+private:
+    at:space/did:plc:alice/community.lexicon.priv.account/3lk2abcde7f2x/did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f
+             └─────┬─────┘ └─────────────┬────────────┘ └──────┬─────┘ └─────┬─────┘ └────────┬───────┘ └──────┬─────┘
+             space authority         space type             space key         A                B                C
+			</pre>
+		</figure>
+		<p>
+			That is the whole idea. State it properly:
+		</p>
+		<blockquote>
+			<p>
+				<strong>The Shadow Invariant.</strong>
+				A record that is, was, or could be public at <code>at://D/C/R</code> is stored in the account's privacy <strong>space</strong> <code>(D,&nbsp;T,&nbsp;K)</code> at <code>at:space/D/T/K/D/C/R</code> — the same collection, the same record key, and byte-identical content, and therefore the same <strong><abbr title="Content IDentifier">CID</abbr></strong>.
+			</p>
+		</blockquote>
+		<p>
+			It gives you a function in each direction:
+		</p>
+		<figure>
+			<pre>
+toPrivate( at://D/C/R, T, K )            =  at:space/D/T/K/D/C/R
+
+toPublicCandidate( at:space/D/T/K/A/C/R )  =  at://A/C/R      only if D == A
+			</pre>
+		</figure>
+		<p>
+			The second one has a precondition, and it matters.
+			If the <strong>space authority</strong> is <em>not</em> the author, then the record was written into somebody else's <strong>space</strong> and was never public.
+			Projecting it to a public <abbr title="Uniform Resource Identifier">URI</abbr> would be a category error.
+			Put that check in the code, not in a comment.
+		</p>
+		<section>
+			<h1>Why Byte-Identical Matters More Than The Name</h1>
+			<p>
+				The record key gives you <em>addressability</em>.
+				The <strong><abbr title="Content IDentifier">CID</abbr></strong> gives you <em>identity</em>.
+			</p>
+			<p>
+				Move the record unchanged, and Bob's three-year-old like still carries a <strong><abbr title="Content IDentifier">CID</abbr></strong> that matches the private copy exactly.
+				So an application holding that like can do this:
+			</p>
+			<ol>
+				<li>Fail to fetch <code>at://did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f</code>.</li>
+				<li>Read Alice's public declaration record to learn <code>T</code> and <code>K</code> (see <a href="#declaration">below</a>).</li>
+				<li>Construct <code>at:space/did:plc:alice/…/3mwcj3b6uak2f</code> and fetch it.</li>
+				<li>Compare <strong><abbr title="Content IDentifier">CID</abbr>s</strong>.</li>
+			</ol>
+			<p>
+				A match <em>proves</em> it is the same content. Not the same name — the same content.
+			</p>
+			<p>
+				<mark>The correspondence is verifiable, not merely conventional.</mark>
+				That is the difference between a naming convention and an invariant.
+			</p>
+			<p>
+				This is why the move must not “improve” the record on the way through.
+				Do not add a <code>movedFrom</code> field.
+				Do not add a <code>privacy</code> field.
+				Do not re-serialize through a lossy path.
+				<mark>Any change to the bytes breaks every existing reference in the network.</mark>
+			</p>
+			<p>
+				Both public repositories and <strong>space</strong> repos use the same canonical <abbr title="Concise Binary Object Representation">CBOR</abbr> encoding, so byte-identity across the boundary is achievable.
+				Verify the <strong><abbr title="Content IDentifier">CID</abbr></strong> before and after, as part of the move.
+			</p>
+		</section>
+		<section>
+			<h1>The Round Trip Is Exact</h1>
+			<figure>
+				<pre>
+at://D/C/R  ──privatize──▶  at:space/D/T/K/D/C/R  ──publish──▶  at://D/C/R
+			</pre>
+			</figure>
+			<p>
+				Going public again restores the original <abbr title="Uniform Resource Identifier">URI</abbr> <em>and</em> the original <strong><abbr title="Content IDentifier">CID</abbr></strong>.
+			</p>
+			<p>
+				Bob's like re-attaches. So does every reply, repost, and quote post.
+				No repair pass. No backfill. No coordination with anybody.
+			</p>
+			<p>
+				<mark>Nothing else in the design space gives you that.</mark>
+			</p>
+			<p>
+				One honest caveat. Private replies written by <em>other</em> members cannot come back out with Alice — they are their records, in their repositories.
+				The round trip is exact for Alice's own content, and lossy for the conversation around it.
+			</p>
+		</section>
+		<section>
+			<h1>Does A Guessable <abbr title="Uniform Resource Identifier">URI</abbr> Leak Anything?</h1>
+			<p>
+				The obvious worry: if anybody can compute the private <abbr title="Uniform Resource Identifier">URI</abbr>, have we given something away?
+			</p>
+			<p>
+				Almost nothing, and the reason is structural.
+			</p>
+			<p>
+				<mark>The access gate in <strong>spaces</strong> is at the <em>space</em> level, not the record level.</mark>
+				To read any record at all you must first obtain a <strong>space credential</strong> from the authority.
+				A non-member never gets one.
+				So a non-member cannot test a guessed <abbr title="Uniform Resource Identifier">URI</abbr> — there is no request they can make that distinguishes “no such record” from “you are not allowed”.
+				A guessable <abbr title="Uniform Resource Identifier">URI</abbr> that cannot be probed is not a leak.
+			</p>
+			<p>
+				What about people who <em>can</em> read?
+			</p>
+			<figure>
+				<table>
+					<thead>
+						<tr><th>Who</th><th>What they learn from the naming scheme</th><th>New?</th></tr>
+					</thead>
+					<tbody>
+						<tr><td>A current member</td><td>which private record matches which old public post</td><td>No — they can read both</td></tr>
+						<tr><td>A removed member with an old cache</td><td>the same correspondence</td><td>No — they already had the content</td></tr>
+						<tr><td>The <strong><abbr title="Personal Data Server">PDS</abbr></strong> or space host</td><td>everything</td><td>No — “access control, not confidentiality”</td></tr>
+						<tr><td>A total outsider</td><td>nothing beyond “this account is private”</td><td>No — that is public anyway</td></tr>
+					</tbody>
+				</table>
+			</figure>
+			<p>
+				And here is the argument that settles it.
+			</p>
+			<p>
+				Bob's like record is <em>public</em>, in Bob's repository, replicated to every relay and archive in the network.
+				It says, permanently, that Alice once posted something at <code>at://did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f</code>.
+			</p>
+			<p>
+				<mark>The leak is the public like, not the naming scheme.</mark>
+				Choosing opaque, unrelated record keys for private copies would destroy every repair property described above and buy essentially no privacy in exchange.
+			</p>
+		</section>
+		<section>
+			<h1>The Alternative, For Those Who Need It</h1>
+			<p>
+				Some users will want the correspondence hidden even from former followers.
+				For them, one option:
+			</p>
+			<p>
+				<strong>Opaque record keys plus an in-space link map.</strong>
+				Mint fresh record keys for private copies, and store a mapping record <em>inside</em> the <strong>space</strong> from private key to original public key.
+				Members can read the map and repair references. Outsiders can derive nothing.
+			</p>
+			<p>
+				It costs the exact round trip, and it costs chronological ordering by record key (sort by a field in the record instead).
+				And it does not defend against the <strong><abbr title="Personal Data Server">PDS</abbr></strong>, which is the party that actually sees everything.
+			</p>
+			<p>
+				Offer it as a per-account setting. Do not make it the default.
+			</p>
+			<p>
+				Do <em>not</em> try to split the difference with a keyed or blinded record key.
+				There is no mechanism in the <strong>spaces</strong> proposal to distribute such a key, and a <strong><abbr title="Timestamp Identifier">TID</abbr></strong> has only 10 bits that are not timestamp — 1024 possibilities, which blinds nothing.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>The Canonical Reference Rule</h1>
+		<p>
+			A second question follows immediately.
+			Bob is an approved follower, and he replies to Alice's private post.
+			His reply is a record in <em>his</em> <strong>space</strong> repo, and it contains a reference to Alice's post.
+		</p>
+		<p>
+			Which <abbr title="Uniform Resource Identifier">URI</abbr> should that reference use — the <code>at:space/</code> one, or the public one?
+		</p>
+		<p>
+			Use the public one.
+		</p>
+		<blockquote>
+			<p>
+				<strong>The Canonical Reference Rule.</strong>
+				Every reference stored <em>inside</em> a <strong>space</strong> is written in public canonical form, <code>at://{authorDid}/{collection}/{rkey}</code>, never in <code>at:space/</code> form.
+			</p>
+			<p>
+				Resolution inside a <strong>space</strong> is <strong>space-local first, public fallback</strong>: given a reference <code>at://A/C/R</code> found while reading <strong>space</strong> <code>(D,&nbsp;T,&nbsp;K)</code>, first try <code>at:space/D/T/K/A/C/R</code>; if that is absent, resolve <code>at://A/C/R</code> publicly.
+			</p>
+		</blockquote>
+		<section>
+			<h1>Why</h1>
+			<p>
+				Because it makes privacy state something each account can change <em>alone</em>.
+			</p>
+			<p>
+				Alice can go private, go public again, and rotate her <strong>space</strong>.
+				Bob can go private or public.
+				At no point does any stored byte, in anybody's repository, need rewriting.
+				Every reference in the network stays in a form that is valid regardless of anybody's privacy setting.
+			</p>
+			<p>
+				It also completes the round trip on both sides.
+				If Bob later publishes his reply — same collection, same record key, into his public repository, by the Shadow Invariant — it becomes a valid public reply to Alice's now-public post, with nothing rewritten.
+			</p>
+			<p>
+				And because the move is byte-identical, the <strong><abbr title="Content IDentifier">CID</abbr></strong> in Bob's reference matches in whichever world it lands in.
+				The reference is not just portable. It is verifiable.
+			</p>
+			<p>
+				One more point in its favour: it is consistent with the deniability design.
+				A leaked private reply looks like a reply to a public post.
+				Given that <strong>space</strong> records are deliberately unsigned so that leaks prove nothing, that is the right shape.
+			</p>
+		</section>
+		<section>
+			<h1>Why Space-Local <em>First</em>, For Every Reference</h1>
+			<p>
+				A narrower rule — “only look in the <strong>space</strong> when the reference's author is the <strong>space authority</strong>” — is tempting and wrong.
+				Three cases, inside Alice's <strong>space</strong>:
+			</p>
+			<ol>
+				<li>Bob replies to <strong>Alice's</strong> private post. Reference author is Alice. Both rules work.</li>
+				<li>Bob replies to <strong>Carol's</strong> private reply. Reference author is Carol, but the target <em>is</em> in Alice's <strong>space</strong>. The narrow rule fails.</li>
+				<li>Bob replies to <strong>Carol's genuinely public post</strong>. The space-local lookup misses, the public fallback hits. Correct.</li>
+			</ol>
+			<p>
+				So: try space-local for any reference, fall back to public. All three work.
+			</p>
+		</section>
+		<section>
+			<h1>Ambiguity</h1>
+			<p>
+				In principle <code>at://A/C/R</code> could resolve both space-locally <em>and</em> publicly.
+				A well-behaved repository never does this — a given record lives in exactly one place at a time — but a hostile one could manufacture it.
+			</p>
+			<p>
+				The <strong><abbr title="Content IDentifier">CID</abbr></strong> settles it.
+				Prefer the copy whose <strong><abbr title="Content IDentifier">CID</abbr></strong> matches the reference.
+				If neither matches, report the reference as unresolved rather than guessing.
+			</p>
+		</section>
+		<section>
+			<h1>Labels Are The Exception</h1>
+			<p>
+				There is one place where this rule must not apply, and getting it wrong is a safety bug rather than a cosmetic one.
+			</p>
+			<p>
+				The <strong>spaces</strong> proposal says label records “must target records in the same space”, and that “labels referencing records across space boundaries must be ignored”.
+			</p>
+			<p>
+				A label record written in canonical <code>at://</code> form looks, to a plain implementation of the proposal, like a cross-space label.
+				So it gets ignored.
+				For an ordinary reference that costs you an orphaned thread.
+				For a <code>!takedown</code> label it means the takedown is silently dropped.
+			</p>
+			<blockquote>
+				<p>
+					<strong>Amendment.</strong>
+					<code>com.atproto.label.record</code> is exempt from the Canonical Reference Rule.
+					Label records target the <code>at:space/</code> form.
+				</p>
+			</blockquote>
+			<p>
+				The cost is that labels do not survive the round trip, and must be re-issued when a post is published or privatized.
+				That is cheap, and the alternative is takedowns that do not take anything down.
+			</p>
+			<p>
+				A consequence worth stating, because it is easy to miss: <mark>privatizing a post that already carries public labels orphans those labels.</mark>
+				Label re-issue is a required step of the privatization operation, in both directions.
+			</p>
+		</section>
+		<section>
+			<h1>An Honest Note About This Rule</h1>
+			<p>
+				This is <em>our</em> rule, not the proposal's.
+			</p>
+			<p>
+				The proposal's author explicitly rejected relative <abbr title="Uniform Resource Identifier">URI</abbr>s inside a <strong>space</strong>, on the grounds that “you now have two URIs for the same resource and you lose string equality”.
+			</p>
+			<p>
+				The Canonical Reference Rule survives that objection, but only for a specific reason.
+				His objection is about <em>storage</em>: two different strings naming one live resource.
+				Here the stored string is always exactly one canonical form, and the <strong>space</strong> <abbr title="Uniform Resource Identifier">URI</abbr> is derived at resolution time and never written down.
+				String equality on stored references is preserved.
+			</p>
+			<p>
+				But a generic <strong>spaces</strong> client that does not know this rule <em>will</em> resolve our references incorrectly — it will look publicly, miss, and render an orphan.
+				That is a real interoperability cost, and an argument for standardising the rule rather than keeping it private to one application.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>The Design</h1>
+		<p>
+			With the two invariants in place, the rest is mostly bookkeeping.
+		</p>
+		<section>
+			<h1>A Private Account Is Not A Flag</h1>
+			<blockquote>
+				<p>
+					A <strong>private account</strong> is an account whose default write-target for public-facing content is a personal <strong>space</strong>, whose member list is the set of approved followers.
+				</p>
+			</blockquote>
+			<p>
+				Concretely:
+			</p>
+			<dl>
+				<dt>space authority</dt>
+				<dd>
+					<p>
+						The user's own <strong><abbr title="decentralized identifier">DID</abbr></strong>.
+					</p>
+					<p>
+						The proposal's own test for when a <strong>space</strong> needs a dedicated <strong><abbr title="decentralized identifier">DID</abbr></strong> is whether the <strong>space</strong> might one day outlive its creator's ownership — a forum changing hands, for example.
+						A private account never does. It is the user's, and it follows them around.
+						The proposal lists “private posts” by name as a personal-space use case.
+					</p>
+				</dd>
+
+				<dt>space type</dt>
+				<dd>
+					<p>
+						An <strong><abbr title="Namespaced Identifier">NSID</abbr></strong> — provisionally <code>community.lexicon.priv.account</code>, with a human title like “Private account” for consent screens.
+					</p>
+				</dd>
+
+				<dt>space key</dt>
+				<dd>
+					<p>
+						A freshly minted <strong><abbr title="Timestamp Identifier">TID</abbr></strong>. Never <code>self</code>. Never reused. See <a href="#never-reuse">below</a> — this is a safety requirement, not a style preference.
+					</p>
+				</dd>
+
+				<dt>policy</dt>
+				<dd>
+					<p>
+						<code>com.atproto.memberspace.policy</code>, with <code>publicRead: false</code>, <code>publicWrite: false</code>, <code>publishMembers: false</code>, <code>publishPolicy: false</code>.
+					</p>
+				</dd>
+			</dl>
+			<p>
+				And the membership rule, which needs no new record type at all:
+			</p>
+			<p>
+				<mark>A public follow record is the <em>request</em>. Membership in the <strong>space</strong> is the <em>approval</em>.</mark>
+			</p>
+		</section>
+		<section>
+			<h1>Why Not <code>app.bsky.privacy.*</code>?</h1>
+			<p>
+				Because you cannot have it.
+			</p>
+			<p>
+				<strong><abbr title="Namespaced Identifier">NSID</abbr></strong> authority is domain control.
+				A lexicon is resolved by a <abbr title="Domain Name System">DNS</abbr> <code>TXT</code> lookup at the reversed authority — <code>_lexicon.bsky.app</code> for anything under <code>app.bsky</code>.
+				Unless you control <code>bsky.app</code>, you cannot publish a lexicon there.
+			</p>
+			<p>
+				<code>community.lexicon.*</code> is the shared, community-governed namespace, and it is the right home for something that must work across Bluesky, Blacksky, deer.social, and everything else.
+				It has to work across all of them, or Alice goes private on one service and her followers on another simply see nothing.
+			</p>
+			<p>
+				<strong>Note!</strong>
+				Choose this name carefully, and choose it once.
+			</p>
+			<p>
+				The <strong>space type</strong> <strong><abbr title="Namespaced Identifier">NSID</abbr></strong> is embedded in the <abbr title="Uniform Resource Identifier">URI</abbr> of every record in the <strong>space</strong>, permanently.
+				Changing it is not a version bump — it is migrating every <strong>space</strong>, with every member involved.
+				There is no cheap migration path.
+				Settle the name before anybody writes code.
+			</p>
+		</section>
+		<section>
+			<h1>One Space Type, Many Collections</h1>
+			<p>
+				A <strong>space type</strong> names a <em>modality</em>, not a record type.
+				The declaration lists the collections it expects:
+			</p>
+			<figure>
+				<pre>
+{
+  "lexicon": 1,
+  "id": "community.lexicon.priv.account",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "tid",
+      "title": "Private account",
+      "collections": [
+        "app.bsky.feed.post",
+        "app.bsky.feed.like",
+        "app.bsky.feed.repost",
+        "app.bsky.feed.threadgate",
+        "app.bsky.feed.postgate"
+      ]
+    }
+  }
+}
+				</pre>
+			</figure>
+			<p>
+				Three things make this work:
+			</p>
+			<ul>
+				<li>The proposal says <code>collections</code> “may include NSIDs from any domain, not only the type's own domain”. So a <code>community.lexicon.*</code> <strong>space type</strong> holding <code>app.bsky.*</code> records is explicitly allowed. That is what lets the Shadow Invariant keep the <em>same</em> collection, which is what lets existing clients render private posts without changes.</li>
+				<li>“All spaces may hold records of any collection, not just those listed.” The list is a default grant set, not a restriction.</li>
+				<li>Changes to <code>collections</code> propagate to existing OAuth sessions that use the default set. So the list can grow later without re-consent.</li>
+			</ul>
+			<p>
+				This assigns three clean axes:
+			</p>
+			<figure>
+				<table>
+					<thead>
+						<tr><th>Question</th><th>Answered by</th><th>Example</th></tr>
+					</thead>
+					<tbody>
+						<tr><td>What kind of thing is this?</td><td>space type</td><td><code>community.lexicon.priv.account</code></td></tr>
+						<tr><td>Which audience?</td><td>space key</td><td>followers; close friends</td></tr>
+						<tr><td>What kind of record?</td><td>collection</td><td><code>app.bsky.feed.post</code></td></tr>
+					</tbody>
+				</table>
+			</figure>
+			<p>
+				So “close friends” is the <em>same</em> <strong>space type</strong> with a different <strong>space key</strong> and a smaller member list.
+				Bookmarks and drafts, by contrast, are a different <strong>space type</strong> — different shape, different policy.
+			</p>
+			<p>
+				<strong>The cost of bundling, stated plainly.</strong>
+				Reads are all-or-nothing at the <strong>space</strong> level and explicitly ignore the collection.
+				So anybody who can read your private posts can also read your private likes and private reposts.
+				There is no way to separate them within one <strong>space</strong>, and no way to add one later, because the audience axis is already spoken for.
+			</p>
+			<p>
+				That is an acceptable trade — likes are fully public on a public account, so this is still strictly more private — but it should be a decision, not an accident.
+			</p>
+		</section>
+		<section>
+			<h1>Profiles Break The Invariant</h1>
+			<p>
+				<code>app.bsky.actor.profile</code> has record key type <code>literal:self</code> — exactly one per repository.
+			</p>
+			<p>
+				If you keep a public stub profile <em>and</em> a fuller private profile, both exist at once, and <code>toPublicCandidate</code> would claim they are the same record. They are not.
+			</p>
+			<p>
+				The Shadow Invariant models <em>succession</em> — public at one time, private at another — not coexistence.
+			</p>
+			<blockquote>
+				<p>
+					<strong>Rule.</strong> <code>literal:</code>-keyed records are excluded from the Shadow Invariant. Do not apply <code>toPublicCandidate</code> to them.
+				</p>
+			</blockquote>
+			<p>
+				The simplest resolution is to have no private profile at all.
+				Keep one minimal public stub — handle, display name, avatar, a “this account is private” flag — so a stranger can still find the account and ask to follow.
+				That is what X and Instagram do, and it is the minimum that keeps the account reachable.
+			</p>
+		</section>
+		<section id="declaration">
+			<h1>Discovery: One Public Record</h1>
+			<p>
+				The <strong>spaces</strong> proposal has <em>no</em> discovery mechanism.
+				No directory, no lookup, no way for an application to learn that a <strong>space</strong> exists.
+				Everything starts from already knowing its <abbr title="Uniform Resource Identifier">URI</abbr>.
+			</p>
+			<p>
+				So a private account has to supply its own. One public record is enough:
+			</p>
+			<figure>
+				<pre>
+collection:  community.lexicon.priv.declaration
+rkey:        self
+
+  {
+    "$type": "community.lexicon.priv.declaration",
+    "space": "at:space/did:plc:alice/community.lexicon.priv.account/3lk2abcde7f2x",
+    "status": "private",
+    "since": "2026-12-10T08:14:00.000Z",
+    "requestsOpen": true,
+    "priorSpaces": []
+  }
+				</pre>
+			</figure>
+			<p>
+				This single record does all of the work:
+			</p>
+			<ul>
+				<li>An application that fails to fetch <code>at://D/C/R</code> reads it, derives the private <abbr title="Uniform Resource Identifier">URI</abbr>, and tries again.</li>
+				<li>It tells strangers the account is private — which the absence of posts already tells them.</li>
+				<li><code>priorSpaces</code> gives you a rotation point. Change the <strong>space key</strong>, append the old one.</li>
+			</ul>
+			<p>
+				It is also where <code>status</code> lives, so the account can go public again without losing the ability to resolve old private <abbr title="Uniform Resource Identifier">URI</abbr>s.
+			</p>
+		</section>
+		<section>
+			<h1>What We Deliberately Do Not Do</h1>
+			<p>
+				The tempting alternative is a public “this post moved” record for each privatized post, carrying the original record key.
+			</p>
+			<p>
+				Reject it.
+			</p>
+			<p>
+				It publishes an exact, machine-readable index of which posts a user chose to hide, and when.
+				That is a far larger disclosure than anything the Shadow Invariant creates, and it is precisely the signal a harasser wants.
+			</p>
+			<p>
+				The consequence is accepted on purpose:
+			</p>
+			<p>
+				<mark>An unauthorized application cannot tell “deleted” from “made private”.</mark>
+			</p>
+			<p>
+				That is the correct behaviour, not a gap.
+			</p>
+		</section>
+		<section>
+			<h1>What Moves And What Stays</h1>
+			<p>
+				Not everything in a public repository should move.
+				Rather than keep two lists, reuse one:
+			</p>
+			<blockquote>
+				<p>
+					The <code>collections</code> array in the <strong>space type</strong> declaration is the authoritative definition of what moves.
+				</p>
+			</blockquote>
+			<figure>
+				<table>
+					<thead>
+						<tr><th>Collection</th><th>Moves?</th><th>Why</th></tr>
+					</thead>
+					<tbody>
+						<tr><td><code>app.bsky.feed.post</code></td><td>Yes</td><td>The point of the feature</td></tr>
+						<tr><td><code>app.bsky.feed.like</code></td><td>Yes</td><td>On every precedent, a protected account's likes are protected</td></tr>
+						<tr><td><code>app.bsky.feed.repost</code></td><td>Yes</td><td>Same</td></tr>
+						<tr><td><code>app.bsky.feed.threadgate</code></td><td>Yes</td><td>Sidecar — shares the post's record key, so it moves coherently</td></tr>
+						<tr><td><code>app.bsky.feed.postgate</code></td><td>Yes</td><td>Same</td></tr>
+						<tr><td><code>app.bsky.graph.follow</code></td><td><strong>No</strong></td><td>Privatizing your follows breaks the graph for everybody you follow — their follower counts drop and “X follows you” disappears. The followee has a legitimate interest in knowing.</td></tr>
+						<tr><td><code>app.bsky.graph.block</code></td><td><strong>No</strong></td><td>Blocks are already public, and must stay public to be enforceable by other services</td></tr>
+						<tr><td><code>app.bsky.actor.profile</code></td><td><strong>No</strong></td><td><code>literal:self</code> — excluded above. The public stub remains.</td></tr>
+						<tr><td><code>app.bsky.graph.list</code>, <code>listitem</code></td><td><strong>No</strong></td><td>Other people subscribe to lists; privatizing breaks them</td></tr>
+						<tr><td><code>app.bsky.feed.generator</code></td><td><strong>No</strong></td><td>Privatizing it kills the feed</td></tr>
+						<tr><td><code>com.atproto.lexicon.schema</code></td><td><strong>No</strong></td><td>Must resolve publicly or dependents break</td></tr>
+					</tbody>
+				</table>
+			</figure>
+			<p>
+				The follow and block rows are arguable, and are stated here rather than buried so that they can be argued with.
+			</p>
+		</section>
+		<section>
+			<h1>Engagement Inside The Space</h1>
+			<p>
+				Bob is a member. He likes Alice's private post. Where does the like go?
+			</p>
+			<p>
+				Into the <strong>space</strong>, as a record in <em>Bob's</em> <strong>space</strong> repo under Alice's <strong>space</strong>:
+			</p>
+			<figure>
+				<pre>
+at:space/did:plc:alice/community.lexicon.priv.account/3lk2abcde7f2x/did:plc:bob/app.bsky.feed.like/3n4xy...
+         └───── Alice's space ──────────────────────────────────┘ └──── Bob's record in it ────┘
+				</pre>
+			</figure>
+			<p>
+				Not into Bob's public repository. That would leak both the existence of the post and the fact that Bob can see it.
+			</p>
+			<p>
+				Two consequences to plan for.
+			</p>
+			<p>
+				First, <mark>a user's like history is now spread across their public repository and every <strong>space</strong> they are a member of.</mark>
+				“Have I liked this?” becomes a multi-repository question. Clients have to merge.
+			</p>
+			<p>
+				Second, and more happily: the sync cost is driven by the <em>writer set</em>, not the member set.
+				The proposal's <code>listWriters</code> lists only accounts that have actually written something.
+				So an application syncing Alice's <strong>space</strong> pulls from Alice's <strong><abbr title="Personal Data Server">PDS</abbr></strong>, plus the <strong><abbr title="Personal Data Server">PDS</abbr>es</strong> of the members who have actually replied — not from all of her followers.
+				That is what keeps this tractable at scale.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>Going Private: The Operation</h1>
+		<p>
+			Alice has ten years of posts. What happens to them?
+		</p>
+		<p>
+			The user decides, and both answers are supported.
+			<strong>Moving everything is the default</strong>, pre-selected, because that is what every precedent does and what users expect.
+			<strong>Going-forward-only</strong> is offered for people who want to keep their archive public.
+		</p>
+		<section>
+			<h1>Separate The Copy From The Flip</h1>
+			<p>
+				The obvious implementation — for each post, write the private copy and delete the public one — is wrong.
+				The two halves have opposite properties:
+			</p>
+			<figure>
+				<table>
+					<thead>
+						<tr><th></th><th>Copy (public → space)</th><th>Flip (delete from public)</th></tr>
+					</thead>
+					<tbody>
+						<tr><td>Firehose events</td><td><strong>None</strong> — spaces have no firehose</td><td>One delete per record</td></tr>
+						<tr><td>Privacy effect</td><td><strong>None</strong> — still fully public</td><td><strong>This is the entire privacy event</strong></td></tr>
+						<tr><td>Duration tolerance</td><td>Hours are fine</td><td>Should be fast</td></tr>
+						<tr><td>Reversible</td><td>Trivially — delete the copies</td><td>Yes, by the Shadow Invariant</td></tr>
+					</tbody>
+				</table>
+			</figure>
+			<p>
+				Separating them gives a bulk phase with <em>zero</em> network impact and <em>zero</em> privacy change, followed by a short flip.
+			</p>
+			<p>
+				It also makes the intermediate state coherent.
+				“Fully public, and also fully staged” is a state you can explain to a user.
+				“Half private” is not.
+			</p>
+		</section>
+		<section>
+			<h1>The Phases</h1>
+			<dl>
+				<dt>Phase 0 — Establish (seconds)</dt>
+				<dd>
+					<ol>
+						<li>Mint a fresh <strong><abbr title="Timestamp Identifier">TID</abbr></strong> <strong>space key</strong>. Create the <strong>space</strong>.</li>
+						<li>Snapshot the current follower set and admit all of them as members.</li>
+						<li>Admit the moderation service, if the host requires one.</li>
+						<li>Write the public declaration record with <code>status: "preparing"</code>.</li>
+					</ol>
+					<p>
+						Writing the declaration early is deliberate. It lets applications start authorizing and warming their caches <em>before</em> the flip, so approved followers do not face an empty profile at the moment the content moves.
+					</p>
+				</dd>
+
+				<dt>Phase 1 — Copy (minutes to hours)</dt>
+				<dd>
+					<p>
+						For each in-scope public record, newest first, create the byte-identical <strong>space</strong> copy.
+						No deletes. No firehose events. Nothing is private yet.
+					</p>
+				</dd>
+
+				<dt>Phase 2 — Flip (seconds to minutes)</dt>
+				<dd>
+					<p>
+						Batched public deletes, newest first.
+						This is the privacy event.
+					</p>
+				</dd>
+
+				<dt>Phase 3 — Reconcile</dt>
+				<dd>
+					<p>
+						Verify no in-scope public record remains. Verify every <strong>space</strong> record's <strong><abbr title="Content IDentifier">CID</abbr></strong> matches what was deleted. Set <code>status: "private"</code>.
+					</p>
+				</dd>
+			</dl>
+			<p>
+				<strong>Going-forward-only is Phase 0 plus Phase 3.</strong>
+				Same <strong>space</strong>, same membership, same declaration; the back catalogue simply stays where it is.
+				That is why both modes cost one code path rather than two.
+			</p>
+		</section>
+		<section>
+			<h1>Newest First</h1>
+			<p>
+				The user flipped the switch because they want <em>recent</em> content hidden.
+				Newest-first minimises the exposure window for the posts that matter most and are read most.
+			</p>
+			<p>
+				It also makes the partial state read correctly.
+				“Recent posts private, older posts still public” looks like a privatization in progress.
+				Oldest-first looks like an archive being hidden while today's posts stay exposed — the opposite of the intent.
+			</p>
+		</section>
+		<section>
+			<h1>Resumability Is Free</h1>
+			<p>
+				Because the private <abbr title="Uniform Resource Identifier">URI</abbr> is <em>derivable</em> from the public one, resuming an interrupted migration needs no journal, no checkpoint file, and no transaction log:
+			</p>
+			<figure>
+				<pre>
+for each in-scope public record at at://D/C/R, newest first:
+
+    priv := at:space/D/T/K/D/C/R
+
+    switch space.getRecord(priv):
+
+        absent           ->  space.createRecord(priv, bytes)   // do the work
+
+        present, CID ==  ->  skip                              // already done
+
+        present, CID !=  ->  HALT and flag a conflict          // never silently overwrite
+				</pre>
+			</figure>
+			<p>
+				Every step is idempotent. Crash anywhere, re-run, and it converges.
+			</p>
+			<p>
+				The Shadow Invariant was introduced to repair <em>other people's</em> dangling references.
+				That it also makes the migration itself crash-safe, with no bookkeeping, is a second payoff that falls out for free.
+			</p>
+		</section>
+		<section>
+			<h1>Write First, Delete Second</h1>
+			<p>
+				Always.
+			</p>
+			<p>
+				A crash between the two leaves the record in both places.
+				That is untidy, but it loses nothing and heals itself on the next run.
+				The reverse order risks losing the record permanently.
+			</p>
+			<p>
+				So: a record lives in exactly one place in the <em>steady state</em>, and the duplicate is a declared, bounded, legal transient.
+			</p>
+		</section>
+		<section>
+			<h1>Your <abbr title="Personal Data Server">PDS</abbr> Does Not Know Who Follows You</h1>
+			<p>
+				This catches people out, and it determines who <em>drives</em> the operation.
+			</p>
+			<p>
+				Follow records live in <em>followers'</em> repositories.
+				So your <strong><abbr title="Personal Data Server">PDS</abbr></strong> knows who <em>you</em> follow, and has no idea who follows <em>you</em>.
+				That information only exists in an indexing service.
+			</p>
+			<p>
+				So Phase 0 step 2 requires querying an <strong><a href="../service/appview/">AppView</a></strong>.
+				<mark>Privatization cannot be a pure <strong><abbr title="Personal Data Server">PDS</abbr></strong> operation.</mark>
+				It is driven by the client or the AppView, with the <strong><abbr title="Personal Data Server">PDS</abbr></strong> executing the writes.
+			</p>
+		</section>
+		<section>
+			<h1>Existing Followers Are Admitted Automatically</h1>
+			<p>
+				Going protected on X keeps your existing followers.
+				Asking 5,000 people to re-request would be hostile, and no precedent does it.
+			</p>
+			<p>
+				So Phase 0 admits the current follower set as it stands.
+			</p>
+			<p>
+				Say this clearly in the interface: the follower list is <em>inherited</em>, not curated.
+				Offer a “review your followers first” step for people who want it. Do not make it mandatory.
+			</p>
+		</section>
+		<section id="never-reuse">
+			<h1>Never Reuse A Space Key</h1>
+			<p>
+				This is the one place where a careless choice causes real harm, so it gets its own section.
+			</p>
+			<p>
+				From the proposal: deleting a <strong>space</strong> does <em>not</em> notify member repo hosts.
+				Members' records survive on their own <strong><abbr title="Personal Data Server">PDS</abbr>es</strong>, merely unreadable.
+				And a <strong>space</strong> can be recreated with the same type and <strong>space key</strong> — at which point those old records become readable again, under the <em>new</em> policy.
+			</p>
+			<p>
+				Trace that for a private account:
+			</p>
+			<ol>
+				<li>Alice deletes her private <strong>space</strong>. Bob's private replies survive on Bob's <strong><abbr title="Personal Data Server">PDS</abbr></strong>.</li>
+				<li>A year later Alice starts a fresh private account with <code>skey: self</code>.</li>
+				<li><mark>Bob's old private replies become visible to Alice's entirely new follower list.</mark></li>
+			</ol>
+			<p>
+				Bob never agreed to that audience, and was never asked.
+			</p>
+			<blockquote>
+				<p>
+					<strong>Rule.</strong> The <strong>space key</strong> is a freshly minted <strong><abbr title="Timestamp Identifier">TID</abbr></strong> per incarnation. Never <code>self</code>. Never reused.
+				</p>
+			</blockquote>
+			<p>
+				Rotate it — new <strong><abbr title="Timestamp Identifier">TID</abbr></strong>, old one appended to <code>priorSpaces</code> — whenever the intended audience changes materially.
+			</p>
+			<p>
+				The Canonical Reference Rule improves the failure mode here but does not remove it.
+				With canonical references, the resurrected replies point at a public <abbr title="Uniform Resource Identifier">URI</abbr> that no longer resolves, so they render as orphans rather than as a coherent thread.
+				Bob's words are still exposed. Mint a fresh key.
+			</p>
+		</section>
+		<section>
+			<h1>Labels Re-issue Themselves</h1>
+			<p>
+				No new <abbr title="Application Programming Interface">API</abbr> is needed.
+			</p>
+			<p>
+				The moderation service is a member, so it syncs the <strong>space</strong> and sees the new records appear.
+				It already knows its public label targeted <code>at://D/C/R</code>, and the Shadow Invariant tells it exactly where the <strong>space</strong> record is.
+				It re-issues in-space labels on its own, in <code>at:space/</code> form.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>Going Public Again</h1>
+		<p>
+			Symmetric, with one asymmetry.
+		</p>
+		<ul>
+			<li>Create the public copies — same collection, same record key, same bytes, therefore the same <strong><abbr title="Content IDentifier">CID</abbr></strong>. This direction <em>does</em> produce firehose events, so it is the noisy one.</li>
+			<li>Then delete the <strong>space</strong> copies.</li>
+			<li>Same write-first ordering. Same <strong><abbr title="Content IDentifier">CID</abbr></strong>-comparison resumability.</li>
+		</ul>
+		<p>
+			Old likes, reposts, and quote posts re-attach with no repair pass, because the <abbr title="Uniform Resource Identifier">URI</abbr> and the <strong><abbr title="Content IDentifier">CID</abbr></strong> are both restored exactly.
+		</p>
+		<p>
+			The asymmetry: other members' private replies cannot be republished. They are their records, in their repositories.
+		</p>
+		<blockquote>
+			<p>
+				<strong>Therefore going public does not delete the space.</strong>
+				Set <code>status: "public"</code> and leave the <strong>space</strong> in place, so members' replies stay readable to members.
+			</p>
+		</blockquote>
+		<p>
+			Deleting the <strong>space</strong> is a separate, explicit, clearly-warned action.
+			And if it is ever taken, the <strong>space key</strong> is never reused.
+		</p>
+	</section>
+	<section>
+		<h1>Moderation</h1>
+		<p>
+			This is the part that deserves the most care, and it is the part the <strong>spaces</strong> proposal most clearly defers.
+		</p>
+		<p>
+			Three facts, together, are uncomfortable:
+		</p>
+		<ul>
+			<li><strong>Space</strong> records are unsigned, so a reported record proves nothing cryptographically. There is no evidence in the usual sense.</li>
+			<li>Labelers must be <em>members</em> of a <strong>space</strong> to see anything in it.</li>
+			<li>The <strong>space authority</strong> controls membership.</li>
+		</ul>
+		<p>
+			Put those together and the conclusion is sharp:
+		</p>
+		<p>
+			<mark>A private account can exclude moderators from its own <strong>space</strong> by construction.</mark>
+		</p>
+		<p>
+			A host can fix this, because a host is also the <strong>space host</strong>.
+			It can add its moderation service to the member list when the <strong>space</strong> is created, and refuse to remove it.
+			That is enforceable with no protocol change.
+		</p>
+		<p>
+			The honest limit: a user can migrate their account to a different <strong><abbr title="Personal Data Server">PDS</abbr></strong> and leave.
+			That is a protocol right, and it should not be fought.
+			<mark>So this is a hosting policy, not a protocol guarantee.</mark>
+			It holds while the account is hosted here.
+		</p>
+		<p>
+			Which means the specification should describe how a host <em>can</em> require a moderation member, not mandate that every host does.
+			Different hosts will choose differently, and that is correct for a decentralized network — but it means “private account” has somewhat different privacy properties depending on where the account lives.
+		</p>
+		<section>
+			<h1>Reporting Works Already</h1>
+			<p>
+				A pleasant consequence.
+			</p>
+			<p>
+				The proposal defers the moderation reporting interface entirely.
+				But if the moderation service is already a member, it can read everything in the <strong>space</strong>, so a report only needs to carry a <abbr title="Uniform Resource Identifier">URI</abbr>.
+			</p>
+			<p>
+				<code>com.atproto.moderation.createReport</code> already takes a <code>strongRef</code>, whose <code>uri</code> field is of <code>at-uri</code> format — and the proposal states that <strong>space</strong> <abbr title="Uniform Resource Identifier">URI</abbr>s are “valid under the existing <code>at-uri</code> Lexicon string format”.
+			</p>
+			<p>
+				So a member reports private abuse through the existing endpoint, with a <strong>space</strong> <abbr title="Uniform Resource Identifier">URI</abbr> as the subject.
+				No new lexicon. No new endpoint. Nothing to wait for.
+			</p>
+			<p>
+				What does not come back is non-repudiation.
+				The moderation service's own read is the evidence — which works precisely <em>because</em> it is a member, and would not work otherwise.
+				That is the strongest practical argument for admitting it.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>What This Does Not Do</h1>
+		<p>
+			Every design has a set of things it quietly fails at.
+			Writing them down is more useful than hiding them.
+		</p>
+		<dl>
+			<dt>It is not retroactive, and must not be sold as if it were</dt>
+			<dd>
+				<p>
+					Everything public before the switch is already in relays, indexes, archives, firehose dumps, and third-party mirrors.
+					The delete event <em>asks</em> well-behaved services to drop it. The rest will not.
+				</p>
+				<p>
+					The interface copy should say so: <em>this stops new public sharing and asks other services to delete what they have; it cannot un-publish what is already out there.</em>
+				</p>
+			</dd>
+
+			<dt>The application is the trust boundary, not the protocol</dt>
+			<dd>
+				<p>
+					A <strong>space credential</strong> does not say <em>which of an application's users</em> may see a <strong>space</strong>.
+					It gives the <em>application</em> read access to everything, and the application must then enforce per-user visibility itself.
+				</p>
+				<p>
+					A buggy or hostile client leaks everything.
+					This is the fundamental difference from end-to-end encryption, and it is deliberate.
+					“Private” here means: <em>my followers, my <abbr title="Personal Data Server">PDS</abbr>, and the apps my followers use.</em>
+				</p>
+			</dd>
+
+			<dt>Your follower list is public anyway</dt>
+			<dd>
+				<p>
+					Follow records live in followers' repositories and are public.
+					So anybody can enumerate who follows a private account by watching the firehose.
+					Nothing in this design changes that, and nothing can.
+				</p>
+				<p>
+					What membership adds is only the <em>approval</em> status, and even that surfaces through ordinary engagement: any member who replies enters the writer set, which every credential holder can see.
+				</p>
+			</dd>
+
+			<dt>Write access is not really enforced</dt>
+			<dd>
+				<p>
+					Any account can always write to its own <strong>space</strong> repo, because it sits on its own <strong><abbr title="Personal Data Server">PDS</abbr></strong>.
+					Marking a member <code>write: false</code>, or removing them, only controls whether the authority <em>tracks and notifies</em> for that writer — and a removed account rejoins the writer set simply by writing again.
+				</p>
+				<p>
+					So filter on the member list, never on the writer set.
+				</p>
+			</dd>
+
+			<dt>Removing a follower is not a recall</dt>
+			<dd>
+				<p>
+					Removal plus credential expiry stops <em>future</em> reads, within ten minutes or so.
+					The removed follower's application already holds local copies, and revocation is best-effort.
+				</p>
+			</dd>
+
+			<dt>New followers see everything</dt>
+			<dd>
+				<p>
+					Reads are all-or-nothing, so a newly approved follower can read the <em>entire</em> history of the <strong>space</strong>, including posts from long before they were approved.
+				</p>
+				<p>
+					That matches X's behaviour, but some users expect “from now on”.
+					The only way to get that is a new <strong>space</strong> per epoch, which fragments the archive.
+					Document the behaviour rather than faking it.
+				</p>
+			</dd>
+
+			<dt>Quote posts are a permanent residue</dt>
+			<dd>
+				<p>
+					If somebody quoted your post, their quote is <em>their</em> record. You cannot delete it.
+					Services commonly cache the hydrated embed, so the quote may keep displaying your text after you go private, depending on each service's cache policy.
+				</p>
+				<p>
+					There is no protocol fix. Warn at privatization time: <em>N of these posts have been quoted; those quotes stay public and may still show your text elsewhere.</em>
+				</p>
+				<p>
+					The one consolation is that this repairs itself if you ever go public again.
+				</p>
+			</dd>
+
+			<dt>Media that was ever public stays retrievable</dt>
+			<dd>
+				<p>
+					Images are <strong>blobs</strong>, fetched by <strong><abbr title="Content IDentifier">CID</abbr></strong>.
+					The proposal does specify an authenticated path for <strong>space</strong> blobs, so new private posts can have genuinely private images, and a <strong><abbr title="Personal Data Server">PDS</abbr></strong> can stop serving a moved blob publicly.
+				</p>
+				<p>
+					But it needs blob reference counting that spans the public repository and every <strong>space</strong> repo, since a blob cited by one private and one still-public record must stay public.
+				</p>
+				<p>
+					And any blob that was <em>ever</em> served publicly is gone.
+					Its <strong><abbr title="Content IDentifier">CID</abbr></strong> is in archived records, and image proxies cache aggressively across edge networks that nobody controls.
+				</p>
+				<p>
+					A service's image proxy also has to become access-control aware, with cache keys scoped so a private image can never be served from a public cache entry.
+					That is probably more work than the <strong><abbr title="Personal Data Server">PDS</abbr></strong> side, and it is where leaks will actually happen.
+				</p>
+			</dd>
+
+			<dt>Custom feeds cannot show private posts</dt>
+			<dd>
+				<p>
+					A <strong><a href="../service/feed-generator/">feed generator</a></strong> returns a list of <abbr title="Uniform Resource Identifier">URI</abbr>s and lets an AppView fill in the content. It holds no <strong>space</strong> credentials.
+					So private posts appear in the following feed and on the profile, and nowhere else.
+				</p>
+				<p>
+					That is probably what you want. It should still be stated.
+				</p>
+			</dd>
+
+			<dt>Replying publicly stops working the way you expect</dt>
+			<dd>
+				<p>
+					A private account's reply goes into its own <strong>space</strong>.
+					So the person being replied to cannot see it, unless they are an approved follower.
+				</p>
+				<p>
+					This is exactly how protected accounts behave on X, and it is exactly as confusing.
+					Say so at compose time.
+				</p>
+			</dd>
+
+			<dt>Counts become even more approximate</dt>
+			<dd>
+				<p>
+					Engagement counts in <strong><abbr title="AT-Protocol">ATProto</abbr></strong> are always one service's opinion.
+					For private posts they are computable only inside the <strong>space</strong>, by a service that syncs it, so two applications will disagree more than usual.
+				</p>
+				<p>
+					And the historical public likes on a now-private post are a genuine modelling problem.
+					They are real likes from real people, many of whom are not members.
+					Showing them separately — “412 likes before this post was made private” — is the honest option.
+				</p>
+			</dd>
+
+			<dt>Migration temporarily breaks the private view</dt>
+			<dd>
+				<p>
+					<strong>Space</strong> repos migrate with the account, but notification registrations, credential revocations, and deletion tombstones do not.
+					After a move, every application must re-authorize against the new host, and there is a window where approved followers see nothing.
+				</p>
+			</dd>
+
+			<dt>Every participant needs a new key in their <abbr title="decentralized identifier">DID</abbr> document</dt>
+			<dd>
+				<p>
+					The <abbr title="Message Authentication Code">MAC</abbr> scheme requires each account to publish a dedicated key-exchange key in its <strong><abbr title="decentralized identifier">DID</abbr> document</strong>.
+					That is a network-wide prerequisite rollout, not a per-feature change.
+				</p>
+			</dd>
+
+			<dt>Nothing here is a legal claim</dt>
+			<dd>
+				<p>
+					“Private” has regulatory meanings in several jurisdictions.
+					This design is an access-control mechanism with the limits listed above. Do not let anybody describe it as more.
+				</p>
+			</dd>
+		</dl>
+		<p>
+			One existing mechanism is worth adding as a cheap extra layer.
+			<strong><abbr title="AT-Protocol">ATProto</abbr></strong> already has a “logged-out visibility” control, often seen as the <code>!no-unauthenticated</code> label.
+			Set it on the public stub profile.
+		</p>
+		<p>
+			It is honour-system and not load-bearing — a service that ignores it faces no consequence.
+			But it costs nothing and it covers the surface that necessarily stays public.
+		</p>
+	</section>
+	<section>
+		<h1>Beyond Private Accounts</h1>
+		<p>
+			This design is scoped to private <em>accounts</em>. One seam is worth noting, because leaving room for it is free.
+		</p>
+		<p>
+			The audience axis is the <strong>space key</strong>, and nothing above assumes one <strong>space</strong> per account.
+			A second <strong>space</strong> of the <em>same type</em>, with a different <strong>space key</strong> and a smaller member list, is “close friends”.
+			It needs no new lexicon, no new <abbr title="Uniform Resource Identifier">URI</abbr> shape, and no new sync machinery.
+		</p>
+		<p>
+			So the declaration record carries the default audience as a <em>field</em>, rather than being implicitly singular.
+			That is the whole accommodation. Per-post audience is then an additive change later, not a redesign.
+		</p>
+	</section>
+	<section>
+		<h1>Open Questions</h1>
+		<p>
+			Things this design does not settle, stated so that nobody mistakes them for settled.
+		</p>
+		<ol>
+			<li>
+				<strong>Can a reader enumerate <em>members</em>, or only <em>writers</em>?</strong>
+				The proposal gates <code>listWriters</code> on a <strong>space credential</strong> and <code>listMembers</code> on a different scope, and does not say whether a reader-only application can call the latter.
+				It does not change this design either way, but it changes what can honestly be said in an interface.
+			</li>
+			<li>
+				<strong>Is the <code>at:space/</code> prefix final?</strong>
+				It has changed at least twice in 2026, and the <strong>spaces</strong> lexicons are still an unmerged pull request.
+				Low risk if the <abbr title="Uniform Resource Identifier">URI</abbr> handling lives behind one function.
+			</li>
+			<li>
+				<strong>Should the Canonical Reference Rule be standardised?</strong>
+				As an application-private convention it works, but generic <strong>spaces</strong> clients will mis-resolve references written under it.
+			</li>
+			<li>
+				<strong>Does a space write accept a blob uploaded through the ordinary endpoint?</strong>
+				Blob stores are account-scoped rather than repository-scoped, so it probably just works, but the proposal does not say.
+			</li>
+			<li>
+				<strong>What is the moderation reporting interface meant to be?</strong>
+				Deferred in the proposal.
+				The workaround above is adequate but it is a workaround.
+			</li>
+		</ol>
+		<p>
+			One question that <em>is</em> settled, and on which the whole design rests: a <strong>space</strong> repo may reuse a record key from a public repository.
+			This was confirmed with Bluesky in December 2026.
+			Without it, there is no Shadow Invariant and no article.
+		</p>
+	</section>
+	<section>
+		<h1>Summary</h1>
+		<p>
+			Two rules carry almost all of the weight.
+		</p>
+		<blockquote>
+			<p>
+				<strong>The Shadow Invariant.</strong>
+				A private copy keeps the same collection, the same record key, and the same bytes — and therefore the same <strong><abbr title="Content IDentifier">CID</abbr></strong>.
+				So a dangling public reference can be resolved <em>and verified</em>, and the round trip back to public is exact.
+			</p>
+			<p>
+				<strong>The Canonical Reference Rule.</strong>
+				References stored inside a <strong>space</strong> are written in public form and resolved space-locally first.
+				So each account can change its privacy state alone, without coordination, and without rewriting a single stored byte anywhere in the network.
+			</p>
+		</blockquote>
+		<p>
+			Everything else — the <strong>space type</strong>, the fresh <strong>space key</strong>, the declaration record, the two-phase migration — follows from wanting those two to hold.
+		</p>
+		<p>
+			What you get is a private account that behaves the way users expect, repairs the engagement graph for anybody still allowed to see it, and can be undone exactly.
+		</p>
+		<p>
+			What you do not get is secrecy.
+			Your <strong><abbr title="Personal Data Server">PDS</abbr></strong> can read everything. So can every application your followers use.
+			Everything you ever posted publicly is still public somewhere.
+		</p>
+		<p>
+			That is a real limit, and it is the one Bluesky chose when they wrote “access control, not confidentiality”.
+			This design does not work around it. It just declines to pretend otherwise.
+		</p>
+	</section>
+	<section>
+		<h1>See Also</h1>
+		<ul>
+			<li><a href="../space/">Spaces</a></li>
+			<li><a href="../space/xrpc/">Spaces XRPC API End-Points</a></li>
+			<li><a href="../service/space-host/">Space Host (Service)</a></li>
+			<li><a href="../service/syncer/">Syncer (Service)</a></li>
+			<li><a href="../record/">Record</a></li>
+			<li><a href="../nsid/">NSID</a></li>
+			<li><a href="../falsehoods-programmers-believe/">Falsehoods Programmers Believe About <abbr title="AT-Protocol">ATProto</abbr></a></li>
+		</ul>
+	</section>
+	<section>
+		<h1>Sources</h1>
+		<ul>
+			<li><a href="https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md">Bluesky Proposal 0016: Atproto Spaces</a> — especially “Addressing”, “Baseline policies”, “Labels”, “Space deletion”, “Migration”, and the public-broadcast comparison</li>
+			<li><a href="https://github.com/bluesky-social/atproto/pull/5187">bluesky-social/atproto pull request #5187</a> — draft <strong>spaces</strong> lexicons and implementation</li>
+			<li><a href="https://dholms.leaflet.pub/3mlegohgtps2k">Permissioned Data Diary 5: What's in a Name?</a> — the <abbr title="Uniform Resource Identifier">URI</abbr> design reasoning: why the <strong>space</strong> comes before the author, why a dedicated <abbr title="decentralized identifier">DID</abbr> for shared spaces and the user's own for personal ones, and the rejection of “<abbr title="Uniform Resource Identifier">URI</abbr> golf”</li>
+			<li><a href="https://dholms.leaflet.pub/3mhj6bcqats2o">Permissioned Data Diary 4: The Big Picture</a> — the credential flow, and the reasoning behind <abbr title="Message Authentication Code">MAC</abbr>s for deniability</li>
+			<li><a href="https://meri.leaflet.pub/3mj4qwvypq22a">Evaluating permissioned spaces for community contexts</a> — the permanence of <strong>space</strong> addressing, and an early request for exactly the public/private switching this article designs</li>
+			<li><a href="https://zicklag.leaflet.pub/3mjrvb5pul224">The Arbiter — Group Management for Permissioned Spaces and Beyond</a> — on why write access is not really enforced</li>
+			<li><a href="https://github.com/bluesky-social/atproto/discussions/3363">Private, non-shared data in repo?</a> — Bluesky's February 2025 position that data does not move between public and private</li>
+			<li><a href="https://github.com/bluesky-social/atproto/discussions/1409">Support for Private Accounts</a> and <a href="https://github.com/bluesky-social/atproto/discussions/2809">Any updates on the status of private accounts?</a> — the long-running requests</li>
+			<li><a href="https://atproto.com/specs/at-uri-scheme">AT Protocol: AT URI Scheme</a>, <a href="https://atproto.com/specs/record-key">Record Key</a>, <a href="https://atproto.com/specs/tid">TID</a>, <a href="https://atproto.com/specs/repository">Repository</a> — the grammar, the sidecar relationship, and deletion without tombstones</li>
+			<li><a href="https://discourse.atmosphere.community/c/wg/privatedatawg/16">Private Data Working Group</a> — where the proposal is discussed</li>
+		</ul>
+	</section>
+	<footer>
+		<include src="/open-social-web/author.html"></include>
+		<include src="../license.html"></include>
+	</footer>
+</article>
+</main>
+</body>
+</html>
