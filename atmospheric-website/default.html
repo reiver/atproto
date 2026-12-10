@@ -72,7 +72,7 @@
 			If you want to move, you move the files yourself and hope you remembered the redirects.
 		</p>
 		<p>
-			<mark>What if your website lived in your <abbr title="AT-Protocol">ATProto</abbr> <abbr title="Personal Data Server">PDS</abbr repository, too?</mark>
+			<mark>What if your website lived in your <abbr title="AT-Protocol">ATProto</abbr> <abbr title="Personal Data Server">PDS</abbr> repository, too?</mark>
 		</p>
 		<p>
 			This article designs that — the <strong>atmospheric website</strong>.
@@ -241,15 +241,21 @@ at://did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f
 		<section>
 			<h1>Reading And Writing</h1>
 			<p>
-				Everything a client does is ordinary <abbr title="HyperText Transfer Protocol">HTTP</abbr>.
-				The convention is called <strong><abbr title="eXtensible Remote Procedure Call">XRPC</abbr></strong>, and it is barely an <abbr title="Application Programming Interface">API</abbr> design at all: every endpoint is an <abbr title="Namespaced IDentifier">NSID</abbr>, and the <abbr title="Uniform Resource Locator">URL</abbr> is that <abbr title="Namespaced IDentifier">NSID</abbr> placed after <code>/xrpc/</code>.
+				A client talks to a <abbr title="Personal Data Server">PDS</abbr> over <abbr title="HyperText Transfer Protocol">HTTP</abbr> — though not in a way a REST <abbr title="Application Programming Interface">API</abbr> designer would recognise.
+				The convention is called <strong><abbr title="eXtensible Remote Procedure Call">XRPC</abbr></strong>. Every endpoint is an <abbr title="Namespaced IDentifier">NSID</abbr>, and the <abbr title="Uniform Resource Locator">URL</abbr> is that <abbr title="Namespaced IDentifier">NSID</abbr> placed after <code>/xrpc/</code>.
 			</p>
 			<figure>
 				<pre><code>
 GET   https://pds.example.com/xrpc/com.atproto.repo.getRecord?repo=…&amp;collection=…&amp;rkey=…
 POST  https://pds.example.com/xrpc/com.atproto.repo.putRecord
+POST  https://pds.example.com/xrpc/com.atproto.repo.deleteRecord
 				</code></pre>
 			</figure>
+			<p>
+				Those are the only two verbs there are.
+				A read is a <code>GET</code>, a write is a <code>POST</code>, and that is the whole of it — no <code>PUT</code>, no <code>PATCH</code>, and deleting a record is a <code>POST</code> to an endpoint <em>named</em> <code>deleteRecord</code> rather than an <abbr title="HyperText Transfer Protocol">HTTP</abbr> <code>DELETE</code>.
+				The thing being acted on is not in the path. The name of the procedure is.
+			</p>
 			<p>
 				Reads need no login. Writes need one, and only ever to the account's own repository.
 			</p>
@@ -274,6 +280,36 @@ POST  https://pds.example.com/xrpc/com.atproto.repo.putRecord
 			<p>
 				Each write produces a <strong>commit</strong> — a signed statement of the repository's new state.
 				The commit is what proves the change came from the account that owns the repository, and it is what the next section broadcasts.
+			</p>
+			<p>
+				And not everything goes over <abbr title="HyperText Transfer Protocol">HTTP</abbr>. Two things a client needs are in <abbr title="Domain Name System">DNS</abbr>, as <abbr title="TeXT">TXT</abbr> records.
+			</p>
+			<dl>
+				<dt><code>_atproto.&lt;handle&gt;</code> — which <abbr title="Decentralized IDentifier">DID</abbr> does this handle mean?</dt>
+				<dd>
+					<p>
+						<code>dig +short TXT _atproto.bsky.app</code> answers <code>"did=did:plc:z72i7hdynmk6r22z27h6tvur"</code>.
+					</p>
+					<p>
+						There is an <abbr title="HyperText Transfer Protocol Secure">HTTPS</abbr> alternative at <code>/.well-known/atproto-did</code>, for domains that cannot set <abbr title="TeXT">TXT</abbr> records, and an implementation should try both.
+						A client may instead ask a server to resolve a handle on its behalf — but then it is trusting that server's answer rather than checking.
+					</p>
+				</dd>
+
+				<dt><code>_lexicon.&lt;authority&gt;</code> — who defines this record type?</dt>
+				<dd>
+					<p>
+						The authority is the <abbr title="Namespaced IDentifier">NSID</abbr> with its last segment removed and the rest reversed.
+						So <code>app.bsky.feed.post</code> is defined by whoever <code>_lexicon.feed.bsky.app</code> names, and the schemas themselves live as records in that account's repository.
+					</p>
+					<p>
+						This lookup is <strong>not hierarchical</strong>.
+						If <code>_lexicon.feed.bsky.app</code> does not exist, a resolver must not fall back to <code>_lexicon.bsky.app</code>. It simply fails.
+					</p>
+				</dd>
+			</dl>
+			<p>
+				Both are worth knowing here, because this design raises a third question of the same shape later: which account does a hostname's website belong to?
 			</p>
 		</section>
 		<section>
@@ -1170,6 +1206,11 @@ at://did:plc:alice/community.lexicon.website.site/self
 			<li>
 				<p>
 					<code>community.lexicon.website.*</code> has not been registered yet. It needs to be, before anybody writes code — the <abbr title="Namespaced IDentifier">NSID</abbr> is embedded in every record and there is no cheap migration later.
+				</p>
+				<p>
+					Concretely that means a <abbr title="TeXT">TXT</abbr> record at <code>_lexicon.website.lexicon.community</code> naming the publishing <abbr title="Decentralized IDentifier">DID</abbr>, and the four schemas published as <code>com.atproto.lexicon.schema</code> records in that account's repository.
+					The neighbours already work this way — <code>_lexicon.location.lexicon.community</code> resolves today.
+					And because the lookup is not hierarchical, <code>website</code> needs its own record. It cannot inherit one.
 				</p>
 			</li>
 			<li>
