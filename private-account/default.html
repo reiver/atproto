@@ -40,6 +40,9 @@
 		</p>
 	</header>
 	<p>
+		TL;DR:
+	</p>
+	<p>
 		On Twitter (X), you can <em>protect</em> your account.
 		On Instagram, you can make it <em>private</em>.
 		In both cases the rule is the same: only people you have approved can see what you post.
@@ -489,6 +492,17 @@ toPrivate( at://D/C/R )  =  at:space/D/community.lexicon.priv.account/self/D/C/R
 				Both public repositories and <strong>space</strong> repos use the same canonical <abbr title="Concise Binary Object Representation">CBOR</abbr> encoding, so byte-identity across the boundary is achievable.
 				Verify the <strong><abbr title="Content IDentifier">CID</abbr></strong> before and after, as part of the move.
 			</p>
+			<p>
+				There is a catch, though, and it is large enough that the next rule exists to solve it.
+			</p>
+			<p>
+				A post with no references in it is byte-identical across the boundary for free.
+				A <em>reply</em> is not. A reply carries <code>reply.root</code> and <code>reply.parent</code>, and those are <abbr title="Uniform Resource Identifier">URI</abbr>s — so whether they are written in public or <strong>space</strong> form is part of the bytes.
+			</p>
+			<p>
+				<mark>Which means byte-identity is not something you can simply decide to have. It has to be arranged.</mark>
+				See <a href="#canonical-reference-rule">the next section</a>.
+			</p>
 		</section>
 		<section>
 			<h1>The Round Trip Is Exact</h1>
@@ -628,7 +642,33 @@ at://D/C/R  ──privatize──▶  at:space/D/T/K/D/C/R  ──publish──�
 		<section>
 			<h1>Why</h1>
 			<p>
-				Because it makes privacy state something each account can change <em>alone</em>.
+				The first reason is not portability. It is that <mark>without this rule, the Shadow Invariant only works for records that contain no references.</mark>
+			</p>
+			<p>
+				Work it through. Suppose references inside a <strong>space</strong> were written in <code>at:space/</code> form, the way the address of a <strong>space</strong> record otherwise is. Then:
+			</p>
+			<figure>
+				<pre>
+Bob's reply, public                Bob's reply, private
+  reply.parent.uri =                 reply.parent.uri =
+    at://alice/…/3mwcj3b6uak2f         at:space/alice/…/alice/…/3mwcj3b6uak2f
+                                              ↑
+                            different string → different bytes
+                                       → different CID → every existing
+                                         reference to this reply breaks
+				</pre>
+			</figure>
+			<p>
+				Privatizing a reply would mean rewriting its references.
+				Rewriting its references changes its bytes. Changing its bytes changes its <strong><abbr title="Content IDentifier">CID</abbr></strong>.
+				And the <strong><abbr title="Content IDentifier">CID</abbr></strong> is the thing every other repository in the network is holding on to.
+			</p>
+			<p>
+				So the two rules are not siblings.
+				<mark>The Shadow Invariant says a private record is the same record. The Canonical Reference Rule is what makes that true of records that point at things</mark> — which, in a social network, is most of them.
+			</p>
+			<p>
+				The second reason is the one that reads like the headline: it makes privacy state something each account can change <em>alone</em>.
 			</p>
 			<p>
 				Alice can go private, go public again, and rotate her <strong>space</strong>.
@@ -1938,7 +1978,7 @@ for each in-scope public record at at://D/C/R, newest first:
 	<section>
 		<h1>Summary</h1>
 		<p>
-			Two rules carry almost all of the weight.
+			Two rules carry almost all of the weight, and the second is what makes the first true.
 		</p>
 		<blockquote>
 			<p>
@@ -1949,7 +1989,8 @@ for each in-scope public record at at://D/C/R, newest first:
 			<p>
 				<strong>The Canonical Reference Rule.</strong>
 				References stored inside a <strong>space</strong> are written in public form and resolved space-locally first.
-				So each account can change its privacy state alone, without coordination, and without rewriting a single stored byte anywhere in the network.
+				Without it, a reply's references would have to be rewritten on the way across, which would change its bytes and so its <strong><abbr title="Content IDentifier">CID</abbr></strong> — and the Shadow Invariant would hold only for records that point at nothing.
+				With it, each account can change its privacy state alone, without coordination, and without rewriting a single stored byte anywhere in the network.
 			</p>
 		</blockquote>
 		<p>
