@@ -40,57 +40,110 @@
 		</p>
 	</header>
 	<p>
-		<strong>TL;DR:</strong>
+		<strong>TL;DR</strong>:
 	</p>
+	<p>
+		<strong>Private Accounts</strong> are possible on <strong><abbr title="AT-Protocol">ATProto</abbr></strong> if we use <strong><abbr title="AT-Protocol">ATProto</abbr> Spaces</strong>.
+	</p>
+	<p>
+		But, to make <strong>private accounts</strong> on <strong><abbr title="AT-Protocol">ATProto</abbr></strong> work well, you need to do it a certain way.
+		So that we can make it so can go back and forth between being <em>public</em> and <em>private</em>.
+		Here are those things:
+	</p>
+	<ul>
+		<li>
+			<p>
+				We make it so the public version of the AT-URI is inside of the private version of the AT-URI.
+				For example:
+			</p>
+			<figure>
+				<pre><code>
+                                                           the public URI, intact, inside the private URI
+                                                           ↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓
+at:space/did:plc:alice/community.lexicon.priv.account/self/<mark>did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f</mark>
+				</code></pre>
+			</figure>
+		</li>
+		<li>
+			<p>
+				Records <strong>never</strong> point to the private version of the AT-URI, they always point to the public version of the AT-URI (even if the public version doesn't exist).
+				It doesn't matter whether the record is private or public.
+				For example:
+			</p>
+			<figure>
+				<pre><code>
+at://<mark>did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f</mark>
+				</code></pre>
+			</figure>
+			<p>
+				This makes it so likes, replies, reposts, etc still work (as expected), and links don't break. 
+			</p>
+		</li>
+		<li>
+			<p>
+				The <strong>space type</strong> is: <code>community.lexicon.priv.account</code>
+			</p>
+		</li>
+		<li>
+			<p>
+				The <strong>space key</strong> is: <code>self</code>
+			</p>
+		</li>
+		<li>
+			<p>
+				Private Records are byte-for-byte exactly the same as public records.
+			</p>
+		</li>
+	</ul>
 	<section>
 		<h1>Introduction</h1>
-	<p>
-		On Twitter (X), you can <em>protect</em> your account.
-		On Instagram, you can make it <em>private</em>.
-		In both cases the rule is the same: only people you have approved can see what you post.
-	</p>
-	<p>
-		The <strong>AT-Protocol</strong> (<strong><abbr title="AT-Protocol">ATProto</abbr></strong>) has nothing (yet) like this.
-		Every post, every like, every follow is public, and always has been.
-	</p>
-	<p>
-		<strong><a href="../space/"><abbr title="AT-Protocol">ATProto</abbr> Spaces</a></strong> — a proposed addition to <strong><abbr title="AT-Protocol">ATProto</abbr></strong> for data that is not public — finally make a private account <em>possible</em>.
-		But, <strong><abbr title="AT-Protocol">ATProto</abbr> Spaces</strong> do not give you one.
-		They give you an access-control boundary, and leave the rest to you.
-		But, <strong><abbr title="AT-Protocol">ATProto</abbr> Spaces</strong> makes it possible for us to design a way adding <strong>private accounts</strong> to <abbr title="AT-Protocol">ATProto</abbr>.
-	</p>
-	<p>
-		<mark>This article is a design for <strong>private accounts for <abbr title="AT-Protocol">ATProto</abbr></strong>.</mark>
-	</p>
-	<p>
-		<strong>Note!</strong>
-		This is a <em>design</em>, and not a description of something that exists (yet).
-		Nobody has implemented it (yet).
-		<strong><abbr title="AT-Protocol">ATProto</abbr> Spaces</strong> themselves are still a <a href="https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md">proposal</a>, not part of the <strong><abbr title="AT-Protocol">ATProto</abbr></strong> specification, and the proposal says its own details are “likely to change”.
-	</p>
-	<p>
-		It also helps to know what Bluesky has said about this.
-		In 2023 they said <strong><abbr title="AT-Protocol">ATProto</abbr></strong> “only supports public content”.
-		In February 2025 they were more specific:
-	</p>
-	<blockquote>
 		<p>
-			you don't move data between public repos and namespaces
+			On Twitter (X), you can <em>protect</em> your account.
+			On Instagram, you can make it <em>private</em>.
+			In both cases the rule is the same: only people you have approved can see what you post.
 		</p>
 		<p>
-			You do not toggle an account between public and private.
+			The <strong>AT-Protocol</strong> (<strong><abbr title="AT-Protocol">ATProto</abbr></strong>) has nothing (yet) like this.
+			Every post, every like, every follow is public, and always has been.
 		</p>
-	</blockquote>
-	<p>
-		We are about to change that 🙂
-	</p>
-	<p>
-		Asked about turning a shared draft into a published post, they said public-to-private “would not really work” — you can copy the content, but the result is “not the same post”.
-	</p>
-	<p>
-		<mark>This design disagrees with that last part.</mark>
-		Most of this article is about why the result <em>can</em> be the same post, and what it costs to make it so.
-	</p>
+		<p>
+			<strong><a href="../space/"><abbr title="AT-Protocol">ATProto</abbr> Spaces</a></strong> — a proposed addition to <strong><abbr title="AT-Protocol">ATProto</abbr></strong> for data that is not public — finally make a private account <em>possible</em>.
+			But, <strong><abbr title="AT-Protocol">ATProto</abbr> Spaces</strong> do not give you one.
+			They give you an access-control boundary, and leave the rest to you.
+			But, <strong><abbr title="AT-Protocol">ATProto</abbr> Spaces</strong> makes it possible for us to design a way adding <strong>private accounts</strong> to <abbr title="AT-Protocol">ATProto</abbr>.
+		</p>
+		<p>
+			<mark>This article is a design for <strong>private accounts for <abbr title="AT-Protocol">ATProto</abbr></strong>.</mark>
+		</p>
+		<p>
+			<strong>Note!</strong>
+			This is a <em>design</em>, and not a description of something that exists (yet).
+			Nobody has implemented it (yet).
+			<strong><abbr title="AT-Protocol">ATProto</abbr> Spaces</strong> themselves are still a <a href="https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md">proposal</a>, not part of the <strong><abbr title="AT-Protocol">ATProto</abbr></strong> specification, and the proposal says its own details are “likely to change”.
+		</p>
+		<p>
+			It also helps to know what Bluesky has said about this.
+			In 2023 they said <strong><abbr title="AT-Protocol">ATProto</abbr></strong> “only supports public content”.
+			In February 2025 they were more specific:
+		</p>
+		<blockquote>
+			<p>
+				you don't move data between public repos and namespaces
+			</p>
+			<p>
+				You do not toggle an account between public and private.
+			</p>
+		</blockquote>
+		<p>
+			We are about to change that 🙂
+		</p>
+		<p>
+			Asked about turning a shared draft into a published post, they said public-to-private “would not really work” — you can copy the content, but the result is “not the same post”.
+		</p>
+		<p>
+			<mark>This design disagrees with that last part.</mark>
+			Most of this article is about why the result <em>can</em> be the same post, and what it costs to make it so.
+		</p>
 	</section>
 	<section>
 		<h1>What You Need To Know About <abbr title="AT-Protocol">ATProto</abbr></h1>
