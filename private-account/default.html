@@ -396,13 +396,13 @@ at://did:plc:bob/app.bsky.feed.like/3kzab7xq2ml24
 			<pre>
 public:
     at://did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f
-         └─────┬─────┘ └────────┬───────┘ └──────┬─────┘
-               A                B                C
+         └─────┬─────┘ └───────┬────────┘ └─────┬─────┘
+               A               B                C
 
 private:
-    at:space/did:plc:alice/community.lexicon.priv.account/3lk2abcde7f2x/did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f
-             └─────┬─────┘ └─────────────┬────────────┘ └──────┬─────┘ └─────┬─────┘ └────────┬───────┘ └──────┬─────┘
-             space authority         space type             space key         A                B                C
+    at:space/did:plc:alice/community.lexicon.priv.account/self/did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f
+             └───────────────────────┬───────────────────────┘ └─────┬─────┘ └───────┬────────┘ └─────┬─────┘
+                     the space (authority, type, key)                A               B                C
 			</pre>
 		</figure>
 		<p>
@@ -430,9 +430,9 @@ toPublicCandidate( at:space/D/T/K/A/C/R )  =  at://A/C/R      only if D == A
 		</p>
 		<figure>
 			<pre><code>
-                                                                        the public URI inside the private URI
-                                                                    ↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓ 
-at:space/did:plc:alice/community.lexicon.priv.account/3lk2abcde7f2x/<mark>did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f</mark>
+                                                           the public URI, intact, inside the private URI
+                                                           ↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓
+at:space/did:plc:alice/community.lexicon.priv.account/self/<mark>did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f</mark>
 			</code></pre>
 		</figure>
 		<p>
@@ -440,6 +440,20 @@ at:space/did:plc:alice/community.lexicon.priv.account/3lk2abcde7f2x/<mark>did:pl
 			If the <strong>space authority</strong> is <em>not</em> the author, then the record was written into somebody else's <strong>space</strong> and was never public.
 			Projecting it to a public <abbr title="Uniform Resource Identifier">URI</abbr> would be a category error.
 			Put that check in the code, not in a comment.
+		</p>
+		<p>
+			Now look at what the first function needs.
+			Because the <strong>space type</strong> is a constant and the <strong>space key</strong> is <code>self</code>, <code>T</code> and <code>K</code> are not variables at all:
+		</p>
+		<figure>
+			<pre>
+toPrivate( at://D/C/R )  =  at:space/D/community.lexicon.priv.account/self/D/C/R
+			</pre>
+		</figure>
+		<p>
+			<mark>The private address of a post is a pure function of its public address.</mark>
+			No lookup. No network call. No state.
+			An application that has never heard of the declaration record below can still work out where to look.
 		</p>
 		<section>
 			<h1>Why Byte-Identical Matters More Than The Name</h1>
@@ -786,7 +800,7 @@ at://D/C/R  ──privatize──▶  at:space/D/T/K/D/C/R  ──publish──�
 				<dt>space key</dt>
 				<dd>
 					<p>
-						A freshly minted <strong><abbr title="Timestamp Identifier">TID</abbr></strong>. Never <code>self</code>. Never reused. See <a href="#never-reuse">below</a> — this is a safety requirement, not a style preference.
+						<code>self</code>. An account has one primary private <strong>space</strong>, and it keeps the same name for as long as the account exists. See <a href="#never-reuse">below</a> for what that implies about deleting it.
 					</p>
 				</dd>
 
@@ -843,7 +857,7 @@ at://D/C/R  ──privatize──▶  at:space/D/T/K/D/C/R  ──publish──�
   "defs": {
     "main": {
       "type": "space",
-      "key": "tid",
+      "key": "any",
       "title": "Private account",
       "collections": [
         "app.bsky.feed.post",
@@ -933,7 +947,7 @@ rkey:        self
 
   {
     "$type": "community.lexicon.priv.declaration",
-    "space": "at:space/did:plc:alice/community.lexicon.priv.account/3lk2abcde7f2x",
+    "space": "at:space/did:plc:alice/community.lexicon.priv.account/self",
     "status": "private",
     "since": "2026-12-10T08:14:00.000Z",
     "requestsOpen": true,
@@ -947,7 +961,7 @@ rkey:        self
 			<ul>
 				<li>An application that fails to fetch <code>at://D/C/R</code> reads it, derives the private <abbr title="Uniform Resource Identifier">URI</abbr>, and tries again.</li>
 				<li>It tells strangers the account is private — which the absence of posts already tells them.</li>
-				<li><code>priorSpaces</code> gives you a rotation point. Change the <strong>space key</strong>, append the old one.</li>
+				<li><code>priorSpaces</code> is there for the unusual cases — an account that once used a different <strong>space type</strong>, or a second audience that has been retired. The primary <strong>space</strong> does not move, so it is normally empty.</li>
 			</ul>
 			<p>
 				It is also where <code>status</code> lives, so the account can go public again without losing the ability to resolve old private <abbr title="Uniform Resource Identifier">URI</abbr>s.
@@ -1020,7 +1034,7 @@ rkey:        self
 			</p>
 			<figure>
 				<pre>
-at:space/did:plc:alice/community.lexicon.priv.account/3lk2abcde7f2x/did:plc:bob/app.bsky.feed.like/3n4xy...
+at:space/did:plc:alice/community.lexicon.priv.account/self/did:plc:bob/app.bsky.feed.like/3n4xy...
          └───── Alice's space ──────────────────────────────────┘ └──── Bob's record in it ────┘
 				</pre>
 			</figure>
@@ -1341,7 +1355,7 @@ Signature:        sig=:wNmSUA…:
 				<dt>Phase 0 — Establish (seconds)</dt>
 				<dd>
 					<ol>
-						<li>Mint a fresh <strong><abbr title="Timestamp Identifier">TID</abbr></strong> <strong>space key</strong>. Create the <strong>space</strong>.</li>
+						<li>Create the <strong>space</strong>, at <code>skey: self</code>, if it does not already exist.</li>
 						<li>Snapshot the current follower set and admit all of them as members.</li>
 						<li>Admit the moderation service, if the host requires one.</li>
 						<li>Write the public declaration record with <code>status: "preparing"</code>.</li>
@@ -1465,39 +1479,111 @@ for each in-scope public record at at://D/C/R, newest first:
 			</p>
 		</section>
 		<section id="never-reuse">
-			<h1>Never Reuse A Space Key</h1>
+			<h1>What Deleting A Space Actually Does</h1>
 			<p>
-				This is the one place where a careless choice causes real harm, so it gets its own section.
+				The <strong>space key</strong> is <code>self</code>, and it stays <code>self</code>.
+				One account, one primary private <strong>space</strong>, one name, for as long as the account exists.
 			</p>
 			<p>
-				From the proposal: deleting a <strong>space</strong> does <em>not</em> notify member repo hosts.
-				Members' records survive on their own <strong><abbr title="Personal Data Server">PDS</abbr>es</strong>, merely unreadable.
-				And a <strong>space</strong> can be recreated with the same type and <strong>space key</strong> — at which point those old records become readable again, under the <em>new</em> policy.
+				That is worth being deliberate about, because deleting and recreating a <strong>space</strong> does something that surprises people the first time they read it.
 			</p>
 			<p>
-				Trace that for a private account:
+				From the proposal: deleting a <strong>space</strong> deletes <em>the authority's own</em> repo and records.
+				It does <em>not</em> notify member repo hosts, and it does not touch members' records.
+				Those survive on their own <strong><abbr title="Personal Data Server">PDS</abbr>es</strong>, merely unreadable.
+				And a <strong>space</strong> can be recreated with the same type and <strong>space key</strong> — at which point those member records become readable again, under the new policy.
 			</p>
-			<ol>
-				<li>Alice deletes her private <strong>space</strong>. Bob's private replies survive on Bob's <strong><abbr title="Personal Data Server">PDS</abbr></strong>.</li>
-				<li>A year later Alice starts a fresh private account with <code>skey: self</code>.</li>
-				<li><mark>Bob's old private replies become visible to Alice's entirely new follower list.</mark></li>
-			</ol>
 			<p>
-				Bob never agreed to that audience, and was never asked.
+				So if Alice deletes her private <strong>space</strong> and later recreates it, her own posts are gone, and Bob's old private replies come back into view for whoever is on the member list now.
 			</p>
-			<blockquote>
+			<p>
+				This is documented, intended behaviour in the proposal, not an oversight.
+				And it is the right behaviour, for a reason worth stating plainly.
+			</p>
+			<section>
+				<h1>Why Bob Does Not Get A Veto</h1>
 				<p>
-					<strong>Rule.</strong> The <strong>space key</strong> is a freshly minted <strong><abbr title="Timestamp Identifier">TID</abbr></strong> per incarnation. Never <code>self</code>. Never reused.
+					It is tempting to read the above as “Bob's words reached an audience he never agreed to”, and to reach for a rule that prevents it.
 				</p>
-			</blockquote>
-			<p>
-				Rotate it — new <strong><abbr title="Timestamp Identifier">TID</abbr></strong>, old one appended to <code>priorSpaces</code> — whenever the intended audience changes materially.
-			</p>
-			<p>
-				The Canonical Reference Rule improves the failure mode here but does not remove it.
-				With canonical references, the resurrected replies point at a public <abbr title="Uniform Resource Identifier">URI</abbr> that no longer resolves, so they render as orphans rather than as a coherent thread.
-				Bob's words are still exposed. Mint a fresh key.
-			</p>
+				<p>
+					That reading misunderstands what a <strong>space</strong> is.
+				</p>
+				<p>
+					The governing principle behind the whole proposal is that a record written into a <strong>space</strong> takes on that <strong>space</strong>'s access rules:
+				</p>
+				<blockquote>
+					<p>
+						When you post into a bucket, your post inherits the ACL of that bucket.
+					</p>
+				</blockquote>
+				<p>
+					<mark>Writing into somebody's <strong>space</strong> <em>is</em> accepting that they control who reads it.</mark>
+					That is not a side effect of the design. It is the definition.
+				</p>
+				<p>
+					And the supposed problem is not even a new category.
+					Compare two things that both widen Bob's audience without asking him:
+				</p>
+				<ol>
+					<li>Bob replies to Alice, and over the next year Alice approves 5,000 new followers. All 5,000 can read Bob's old reply.</li>
+					<li>Alice deletes her <strong>space</strong> and recreates it, and the new member list can read Bob's old reply.</li>
+				</ol>
+				<p>
+					Nobody thinks the first one needs a rule. The second is the first with extra steps.
+				</p>
+				<p>
+					The same holds on every platform with protected accounts.
+					Reply to a locked account and the set of people who can see your reply is not fixed at the moment you write it — and you are not consulted when it changes.
+				</p>
+			</section>
+			<section>
+				<h1>One Genuine Difference From X</h1>
+				<p>
+					The analogy is not perfect in both directions, so it is worth being precise.
+				</p>
+				<p>
+					On X, a reply's audience is governed by the <em>replier's</em> account setting.
+					Bob replies to a locked account, and Bob's followers can see Bob's reply, because it is Bob's post on Bob's account.
+				</p>
+				<p>
+					In <strong>spaces</strong>, a reply's audience is governed by the <em>space</em>.
+					Bob replies inside Alice's <strong>space</strong>, and Alice's members can see it, while Bob's own followers cannot.
+				</p>
+				<p>
+					So the <strong>spaces</strong> model gives the <strong>space</strong> owner <em>more</em> control than X gives an account owner, and the replier correspondingly less.
+					That is deliberate, and it is what makes shared private contexts — forums, group chats, private accounts — work at all.
+				</p>
+			</section>
+			<section>
+				<h1>The One Thing That Actually Needs Handling</h1>
+				<p>
+					Not a rule about <strong>space keys</strong>. A gap in what Bob can see.
+				</p>
+				<p>
+					Member repo hosts are not notified when a <strong>space</strong> is deleted, so Bob gets no signal at all.
+					His records are still sitting on his <strong><abbr title="Personal Data Server">PDS</abbr></strong>, and he may reasonably assume that a <strong>space</strong> which has vanished from his client took his replies with it.
+				</p>
+				<p>
+					The fix is a client feature, not a protocol rule:
+				</p>
+				<blockquote>
+					<p>
+						A user should be able to see every record they hold in every <strong>space</strong>, and delete any of them.
+					</p>
+				</blockquote>
+				<p>
+					That is Bob's remedy, and it is the same remedy he has anywhere else — delete your own reply.
+					It needs no new endpoint. <code>listSpaces</code> returns the <strong>spaces</strong> a caller holds a repo in, and ordinary <strong>space</strong> writes can delete the records.
+				</p>
+				<p>
+					On Alice's side, if she wants a genuinely clean slate, the operation is <code>clearRecords</code> plus emptying the member list — not deleting and recreating the <strong>space</strong>.
+					That removes her own content and cuts off every reader, with no detour and no resurrection.
+				</p>
+				<p>
+					She still cannot remove other people's records.
+					Neither can anybody, anywhere. That is not a property of this design.
+				</p>
+			</section>
 		</section>
 		<section>
 			<h1>Labels Re-issue Themselves</h1>
@@ -1535,7 +1621,7 @@ for each in-scope public record at at://D/C/R, newest first:
 		</blockquote>
 		<p>
 			Deleting the <strong>space</strong> is a separate, explicit, clearly-warned action.
-			And if it is ever taken, the <strong>space key</strong> is never reused.
+			And note that deleting it does not delete other members' records — see <a href="#never-reuse">above</a> for what that does and does not mean.
 		</p>
 	</section>
 	<section>
@@ -1841,7 +1927,7 @@ for each in-scope public record at at://D/C/R, newest first:
 			</p>
 		</blockquote>
 		<p>
-			Everything else — the <strong>space type</strong>, the fresh <strong>space key</strong>, the declaration record, the two-phase migration — follows from wanting those two to hold.
+			Everything else — the <strong>space type</strong>, the <code>self</code> <strong>space key</strong>, the declaration record, the two-phase migration — follows from wanting those two to hold.
 		</p>
 		<p>
 			What you get is a private account that behaves the way users expect, repairs the engagement graph for anybody still allowed to see it, and can be undone exactly.
