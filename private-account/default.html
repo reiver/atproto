@@ -1042,6 +1042,261 @@ at:space/did:plc:alice/community.lexicon.priv.account/3lk2abcde7f2x/did:plc:bob/
 			</p>
 		</section>
 	</section>
+	<section id="getting-in">
+		<h1>How A Follower Gets In</h1>
+		<p>
+			Alice is private. Bob wants to read her posts. What actually has to happen?
+		</p>
+		<p>
+			This is the end-to-end flow, and it is worth walking through in full, because the pieces live in three different places and the one that surprises people is who holds the key.
+		</p>
+		<figure>
+			<pre>
+    Bob's client          Bob's PDS        Alice's PDS          Alice's client
+         │                    │        (space host + repo host)       │
+         │                    │                 │                     │
+ 1.  write follow record ─────┴──▶ firehose ────┴───────────────────▶ │  "Bob asks to follow"
+         │                    │                 │                     │
+ 2.      │                    │                 │ ◀──── putMembers ───┘  Alice approves
+         │                    │                 │
+         ▼
+    The AppView  (this is the "syncer")
+         │
+ 3.      ├── getDelegationToken ──────────▶ Bob's PDS
+         │ ◀── delegation JWT · 60s · single use · aud = Alice ──┘
+         │
+ 4.      ├── authorizeSpaceSync( space, credentialKey, delegationToken ) ──▶ Alice's PDS
+         │ ◀── space credential · ≤60 min · bound to credentialKey ─────────┘
+         │
+ 5.      ├── listWriters ──────────────────▶ Alice's PDS
+         │ ◀── { alice, moderation, carol … } each with rev + digest ───────┘
+         │
+ 6.      ├── getRepo / listRepoOps ───────▶ each writer's own PDS
+         │ ◀── records + MAC ───────────────────────────────────────────────┘
+         │
+ 7.      │  verify MACs · fold records into LtHash · compare with commit digest
+         │
+ 8.      └─▶ render — to Bob, and only to Bob
+			</pre>
+		</figure>
+		<section>
+			<h1>1. Bob Asks</h1>
+			<p>
+				Bob's client resolves Alice's handle, reads her public stub profile, and reads her declaration record.
+				<code>status: "private"</code> tells it to show “Request to follow” rather than “Follow”.
+			</p>
+			<p>
+				Bob taps it. His client writes an ordinary <code>app.bsky.graph.follow</code> record into <em>his own</em> public repository.
+				No new record type. No special endpoint.
+			</p>
+			<p>
+				<mark>The public follow record is the request.</mark>
+			</p>
+		</section>
+		<section>
+			<h1>2. Alice Approves</h1>
+			<p>
+				The follow record goes out on the public firehose, so Alice's application sees it.
+			</p>
+			<p>
+				Here is the catch, and it follows from a fact stated earlier: <strong>Alice's <abbr title="Personal Data Server">PDS</abbr> does not know who follows her.</strong>
+				Follow records live in followers' repositories.
+			</p>
+			<p>
+				So the pending-request queue is not something the <strong><abbr title="Personal Data Server">PDS</abbr></strong> can compute. It is a derived set:
+			</p>
+			<figure>
+				<pre>
+pending  =  { public followers of Alice }  −  { members of Alice's space }
+                        ▲                              ▲
+                  from an AppView              from listMembers,
+                                               which needs Alice's own grant
+				</pre>
+			</figure>
+			<p>
+				Both halves are available to whatever holds Alice's OAuth grant — her own client, normally.
+				Neither half is available to the <strong><abbr title="Personal Data Server">PDS</abbr></strong> alone.
+			</p>
+			<p>
+				Alice taps approve. Her client calls <code>com.atproto.memberspace.putMembers</code> with <code>{ did: bob, read: true, write: true }</code>.
+			</p>
+			<p>
+				That is the entire approval. Nothing is written to Bob's repository. Bob is not notified by the protocol.
+			</p>
+		</section>
+		<section>
+			<h1>3. Bob's Application Asks Bob's <abbr title="Personal Data Server">PDS</abbr> To Vouch For It</h1>
+			<p>
+				Before anything can be read, Bob must have granted his application an OAuth scope that covers private accounts:
+			</p>
+			<figure>
+				<pre>
+space:community.lexicon.priv.account?authority=*&amp;action=read
+                                     └─────┬────┘
+                                 any authority, not just Bob's own
+				</pre>
+			</figure>
+			<p>
+				The default for <code>authority</code> is <code>self</code> — the granting user's own <strong><abbr title="decentralized identifier">DID</abbr></strong>.
+				Reading <em>other people's</em> private accounts needs the wildcard, and the proposal says a wildcard authority should carry a prominent warning on the consent screen.
+			</p>
+			<p>
+				<mark>This is granted once, per application, not once per private account.</mark>
+				Bob consents to “read the private accounts you follow”, not to Alice specifically.
+			</p>
+			<p>
+				With that scope in hand, the application calls <code>com.atproto.space.getDelegationToken</code> on <strong>Bob's</strong> <strong><abbr title="Personal Data Server">PDS</abbr></strong>, and gets back a short-lived <abbr title="JSON Web Token">JWT</abbr>:
+			</p>
+			<figure>
+				<pre>
+typ:  atproto-space-delegation+jwt
+iss:  did:plc:bob                        ← who is delegating
+sub:  at:space/did:plc:alice/…           ← for which space
+aud:  did:plc:alice#atproto_pds          ← to be presented to Alice's PDS
+exp:  iat + 60 seconds                     single use
+				</pre>
+			</figure>
+			<p>
+				Read what this token says carefully, because it says less than you might assume.
+				It asserts only that <em>Bob delegates to this application, for this space</em>.
+				<mark>It does not assert that Bob is a member.</mark>
+				That is Alice's decision, and Alice's <strong><abbr title="Personal Data Server">PDS</abbr></strong> makes it in the next step.
+			</p>
+		</section>
+		<section>
+			<h1>4. Alice's <abbr title="Personal Data Server">PDS</abbr> Decides</h1>
+			<p>
+				The application generates a fresh P-256 keypair, then calls <code>com.atproto.space.authorizeSpaceSync</code> on Alice's <strong><abbr title="Personal Data Server">PDS</abbr></strong>, passing the space, that public key, the delegation token, and — if Alice's policy restricts applications — a signed client attestation.
+			</p>
+			<p>
+				Alice's <strong><abbr title="Personal Data Server">PDS</abbr></strong> checks the member list. Is <code>did:plc:bob</code> there, with <code>read: true</code>?
+			</p>
+			<p>
+				If so, it mints a <strong>space credential</strong>: a <abbr title="JSON Web Token">JWT</abbr> signed by Alice's own signing key, naming the space, valid for at most 60 minutes, and <em>bound</em> to the public key the application just supplied.
+			</p>
+			<p>
+				The binding matters. Without it the credential would be a bearer token, and the first repo host to see it could replay it against every other repo host in the <strong>space</strong>.
+				Instead, every request must be signed with the matching private key:
+			</p>
+			<figure>
+				<pre>
+Authorization:    Atproto-Space-Credential &lt;jwt&gt;
+Atproto-Space-Audience:  did:plc:alice
+Signature-Input:  sig=("authorization" "atproto-space-audience");tag="atproto-space-credential"
+Signature:        sig=:wNmSUA…:
+				</pre>
+			</figure>
+			<p>
+				<code>Atproto-Space-Audience</code> is the repo owner's <strong><abbr title="decentralized identifier">DID</abbr></strong> when talking to a repo host, and the authority's when talking to the space host.
+			</p>
+		</section>
+		<section>
+			<h1>5–7. Reading</h1>
+			<p>
+				With a credential the application can finally read.
+			</p>
+			<ol>
+				<li><code>listWriters</code> on Alice's <strong><abbr title="Personal Data Server">PDS</abbr></strong> gives the accounts that hold repos in the <strong>space</strong> — Alice, the moderation service, and any members who have replied — each with a revision and a digest.</li>
+				<li>For each writer, pull from <em>that writer's own</em> <strong><abbr title="Personal Data Server">PDS</abbr></strong>: <code>getRepo</code> for a first backfill, <code>listRepoOps</code> for everything after. Alice's posts come from Alice's <strong><abbr title="Personal Data Server">PDS</abbr></strong>; Carol's private replies come from Carol's.</li>
+				<li>Verify. Each response carries a <abbr title="Message Authentication Code">MAC</abbr>, keyed by a secret derived with the author's key-exchange key from their <strong><abbr title="decentralized identifier">DID</abbr> document</strong>. Then fold every record into a running <strong>LtHash</strong> and compare the result against the commit digest. Only a match proves the copy is complete and unmodified.</li>
+				<li>Images come from <code>com.atproto.space.getBlob</code> on the authoring repo's host, with the same credential.</li>
+			</ol>
+			<p>
+				After that, updates arrive by notification rather than polling: Alice posts, her <strong><abbr title="Personal Data Server">PDS</abbr></strong> tells the space host, the space host tells every registered syncer, and each one pulls the delta.
+			</p>
+		</section>
+		<section>
+			<h1>8. The Step Everyone Gets Wrong</h1>
+			<p>
+				Look again at who holds the credential.
+			</p>
+			<p>
+				<mark>It is the application, not Bob.</mark>
+			</p>
+			<p>
+				The proposal is blunt about what this means: a credential “does not say which of the app's users may see a space”.
+				It grants the <em>application</em> read access to the whole <strong>space</strong>.
+				If Carol uses the same application and does not follow Alice, nothing in the protocol stops the application from showing Alice's private posts to Carol.
+			</p>
+			<p>
+				So the application has to do the per-user check itself. The clean way needs no new machinery:
+			</p>
+			<blockquote>
+				<p>
+					For each user, attempt <code>authorizeSpaceSync</code> with <em>that user's</em> delegation token, and cache the result.
+					Success means that user is a member. Failure means they are not.
+				</p>
+			</blockquote>
+			<p>
+				One credential is enough to <em>sync</em> a <strong>space</strong>.
+				A separate, cheap, per-user authorization is what decides who may <em>see</em> it.
+				Do not conflate the two — conflating them is how a private account leaks to everybody on one service.
+			</p>
+		</section>
+		<section>
+			<h1>What Bob Never Has To Do</h1>
+			<p>
+				Worth listing, because the flow reads as heavier than it is:
+			</p>
+			<ul>
+				<li>Bob never holds a space credential. His application does.</li>
+				<li>Bob never consents per account. One grant covers every private account he follows.</li>
+				<li>Bob writes no record other than the ordinary follow.</li>
+				<li>Bob is never told by the protocol that he was approved. His application finds out by trying.</li>
+			</ul>
+			<p>
+				From Bob's side the whole thing is: tap “Request to follow”, wait, and at some point the posts appear.
+			</p>
+		</section>
+		<section>
+			<h1>When It Does Not Work</h1>
+			<dl>
+				<dt>Bob is not approved</dt>
+				<dd>
+					<p>
+						<code>authorizeSpaceSync</code> fails, and Bob sees nothing.
+						His application cannot tell “pending” from “declined” — both look the same.
+						That ambiguity is deliberate elsewhere too; X and Instagram blur the same distinction on purpose.
+					</p>
+				</dd>
+
+				<dt>Bob's application does not support <strong>spaces</strong></dt>
+				<dd>
+					<p>
+						Bob sees an empty profile, and his application does not even know enough to explain why.
+						During any realistic rollout this is the common case, not the rare one.
+					</p>
+				</dd>
+
+				<dt>Alice restricted which applications may read</dt>
+				<dd>
+					<p>
+						<code>allowedApps</code> in the policy means only listed clients get a credential.
+						Bob is an approved follower and still sees nothing — and from his side it looks like a bug in his app, not a choice of Alice's.
+					</p>
+					<p>
+						Default this to open. Expose it as an advanced setting, with that consequence spelled out.
+					</p>
+				</dd>
+
+				<dt>Alice removes Bob</dt>
+				<dd>
+					<p>
+						Bob's next authorization fails and his application stops showing her posts.
+						The application keeps syncing, correctly, because other members still have access and it may hold a credential obtained through one of them.
+					</p>
+					<p>
+						Credentials already issued stay valid until they expire, so there is a window of up to an hour.
+						Alice's <strong><abbr title="Personal Data Server">PDS</abbr></strong> can shorten it by pushing a revocation, which repo hosts must honour for at least an hour.
+					</p>
+					<p>
+						Whatever Bob's application already downloaded, it still has.
+						<mark>Removal is forward-looking. It is not a recall.</mark>
+					</p>
+				</dd>
+			</dl>
+		</section>
+	</section>
 	<section>
 		<h1>Going Private: The Operation</h1>
 		<p>
