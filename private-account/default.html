@@ -494,8 +494,32 @@ at://D/C/R  ──privatize──▶  at:space/D/T/K/D/C/R  ──publish──�
 				<mark>Nothing else in the design space gives you that.</mark>
 			</p>
 			<p>
-				One honest caveat. Private replies written by <em>other</em> members cannot come back out with Alice — they are their records, in their repositories.
-				The round trip is exact for Alice's own content, and lossy for the conversation around it.
+				What about replies other people wrote while Alice was private?
+			</p>
+			<p>
+				They do not break.
+			</p>
+			<p>
+				Bob's private reply points at <code>at://did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f</code> — the public form, by the <a href="#canonical-reference-rule">next rule</a>.
+				While Alice was private, that resolved inside the <strong>space</strong>.
+				Now the space-local lookup misses and the public fallback hits.
+				The reply still points at exactly the right post, and nobody rewrote anything.
+			</p>
+			<p>
+				What Alice cannot do is <em>publish</em> it.
+				Bob wrote those words in a private room. The record is his, in his repository.
+			</p>
+			<p>
+				But Bob can.
+				The Shadow Invariant applies to Bob's repository too — same collection, same record key, same bytes.
+				When Bob publishes his reply it lands at <code>at://did:plc:bob/app.bsky.feed.post/{rkey}</code>, already pointing at Alice's now-public post, and it is a valid public reply with nothing rewritten and nothing repaired.
+			</p>
+			<p>
+				<mark>So the conversation is not lost. It is recoverable one participant at a time, by each participant, for their own words.</mark>
+			</p>
+			<p>
+				That is the right answer rather than a compromise.
+				Alice should not be able to make Bob's private words public.
 			</p>
 		</section>
 		<section>
@@ -565,7 +589,7 @@ at://D/C/R  ──privatize──▶  at:space/D/T/K/D/C/R  ──publish──�
 			</p>
 		</section>
 	</section>
-	<section>
+	<section id="canonical-reference-rule">
 		<h1>The Canonical Reference Rule</h1>
 		<p>
 			A second question follows immediately.
@@ -637,6 +661,41 @@ at://D/C/R  ──privatize──▶  at:space/D/T/K/D/C/R  ──publish──�
 				The <strong><abbr title="Content IDentifier">CID</abbr></strong> settles it.
 				Prefer the copy whose <strong><abbr title="Content IDentifier">CID</abbr></strong> matches the reference.
 				If neither matches, report the reference as unresolved rather than guessing.
+			</p>
+		</section>
+		<section>
+			<h1>Do Not Publish A Reply Whose Parent Is Still Private</h1>
+			<p>
+				One rule falls out of all this, and it is easy to miss.
+			</p>
+			<p>
+				Bob is holding a private reply. Its references are in public canonical form, which means they look exactly like references to ordinary public posts.
+				So nothing in the data stops Bob's client from publishing that reply while Alice is still private.
+			</p>
+			<p>
+				Something should.
+			</p>
+			<p>
+				The published reply would dangle, because its parent does not resolve publicly.
+				Worse, it would publish the canonical <abbr title="Uniform Resource Identifier">URI</abbr> of a private post.
+				If that post was never public, this discloses an address — and, because record keys are <strong><abbr title="Timestamp Identifier">TID</abbr>s</strong>, an approximate time — that nobody outside the <strong>space</strong> had.
+				Not the content. But more than Alice agreed to.
+			</p>
+			<blockquote>
+				<p>
+					<strong>Rule.</strong>
+					A record may be published publicly only if its <code>reply.root</code> and <code>reply.parent</code> both resolve publicly.
+				</p>
+			</blockquote>
+			<p>
+				No server can enforce this.
+				Bob's <strong><abbr title="Personal Data Server">PDS</abbr></strong> has no way to know what is in Alice's <strong>space</strong>, and Alice's <strong><abbr title="Personal Data Server">PDS</abbr></strong> is never asked.
+				It is a client-side check, and a warning when the check fails.
+			</p>
+			<p>
+				This is a cost of the Canonical Reference Rule rather than an accident of it.
+				Had references been stored in <code>at:space/</code> form, publishing one would be self-evidently wrong and any client would catch it without being told.
+				Canonical form is what makes a reference portable, and portability is exactly what makes this mistake possible.
 			</p>
 		</section>
 		<section>
