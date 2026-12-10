@@ -926,7 +926,7 @@ at://D/C/R  ──privatize──▶  at:space/D/T/K/D/C/R  ──publish──�
 			</blockquote>
 			<p>
 				The simplest resolution is to have no private profile at all.
-				Keep one minimal public stub — handle, display name, avatar, a “this account is private” flag — so a stranger can still find the account and ask to follow.
+				Keep one minimal public stub — handle, display name, avatar — so a stranger can still find the account and ask to follow.
 				That is what Twitter (X) and Instagram do, and it is the minimum that keeps the account reachable.
 			</p>
 		</section>
@@ -938,12 +938,16 @@ at://D/C/R  ──privatize──▶  at:space/D/T/K/D/C/R  ──publish──�
 				Everything starts from already knowing its <abbr title="Uniform Resource Identifier">URI</abbr>.
 			</p>
 			<p>
-				So a private account has to supply its own. One public record is enough:
+				So a private account has to supply its own. One record is enough.
+			</p>
+			<p>
+				It is an ordinary record, in Alice's ordinary <strong>public</strong> repository, readable by anyone with no credential of any kind:
 			</p>
 			<figure>
 				<pre>
-collection:  community.lexicon.priv.declaration
-rkey:        self
+at://did:plc:alice/community.lexicon.priv.declaration/self
+     └─────┬─────┘ └───────────────┬────────────────┘ └┬─┘
+      Alice's DID             collection             rkey
 
   {
     "$type": "community.lexicon.priv.declaration",
@@ -955,6 +959,26 @@ rkey:        self
   }
 				</pre>
 			</figure>
+			<p>
+				<mark>That is where <code>status</code> lives, and it is the only place it lives.</mark>
+				Not on the profile. The profile is an <code>app.bsky.*</code> lexicon that somebody else controls, and two copies of one fact can disagree.
+			</p>
+			<figure>
+				<table>
+					<thead>
+						<tr><th><code>status</code></th><th>Meaning</th><th>Set by</th></tr>
+					</thead>
+					<tbody>
+						<tr><td><code>"preparing"</code></td><td>The <strong>space</strong> exists and members are admitted, but content has not moved yet. Still fully public.</td><td>Phase 0</td></tr>
+						<tr><td><code>"private"</code></td><td>Live. Posts are in the <strong>space</strong>.</td><td>Phase 3</td></tr>
+						<tr><td><code>"public"</code></td><td>Was private, is not now. The record stays so old <strong>space</strong> <abbr title="Uniform Resource Identifier">URI</abbr>s still resolve, and members' replies stay readable.</td><td>Going public again</td></tr>
+					</tbody>
+				</table>
+			</figure>
+			<p>
+				A record that is absent means the account has never been private.
+				A record with <code>status: "public"</code> means it once was. Those are different facts, and both are worth being able to state.
+			</p>
 			<p>
 				This single record does all of the work:
 			</p>
@@ -1096,8 +1120,11 @@ at:space/did:plc:alice/community.lexicon.priv.account/self/did:plc:bob/app.bsky.
 		<section>
 			<h1>1. Bob Asks</h1>
 			<p>
-				Bob's client resolves Alice's handle, reads her public stub profile, and reads her declaration record.
-				<code>status: "private"</code> tells it to show “Request to follow” rather than “Follow”.
+				Bob's client resolves Alice's handle to her <strong><abbr title="decentralized identifier">DID</abbr></strong>, then fetches two public records from her ordinary public repository — no credential needed for either.
+			</p>
+			<p>
+				<code>app.bsky.actor.profile/self</code> gives it a name and an avatar to draw.
+				<code>community.lexicon.priv.declaration/self</code> gives it <code>status: "private"</code>, which is what makes the button say “Request to follow” instead of “Follow”.
 			</p>
 			<p>
 				Bob taps it. His client writes an ordinary <code>app.bsky.graph.follow</code> record into <em>his own</em> public repository.
