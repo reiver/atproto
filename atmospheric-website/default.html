@@ -541,7 +541,7 @@ A-Z   a-z   0-9   .   -   _   :   ~
     "cid": "bafyreib4qmj7xkn2vpsd6hwcz3gtlyr5e8af9uqkm4vtnb3jsxcd7wpr2y"
   },
   "domains": [ "reiver.link", "www.reiver.link" ],
-  "keep": 7,
+  "releasesKept": 7,
   "createdAt": "2026-12-10T17:00:00.000Z"
 }
 				</code></pre>
@@ -760,13 +760,13 @@ site/self        current  →  release/3m2c…
 			</p>
 		</section>
 		<section>
-			<h1><code>keep</code></h1>
+			<h1><code>releasesKept</code></h1>
 			<p>
 				The count lives in the site record, defaulting to <strong>7</strong>:
 			</p>
 			<figure>
 				<pre><code>
-"keep": 7
+"releasesKept": 7
 				</code></pre>
 			</figure>
 			<p>
@@ -809,7 +809,7 @@ site/self        current  →  release/3m2c…
         routing  →  the new routing record
         swapRecord: &lt;cid of the site record read in step 2&gt;
 
-8.  deleteRecord releases older than the newest `keep`.
+8.  deleteRecord releases older than the newest `releasesKept`.
 			</code></pre>
 		</figure>
 		<p>
@@ -1102,7 +1102,7 @@ at://did:plc:alice/community.lexicon.website.site/self
 		<section>
 			<h1>Storage Economics</h1>
 			<p>
-				A microblogging account is a few megabytes. A website with photographs is a few gigabytes, multiplied by <code>keep</code>.
+				A microblogging account is a few megabytes. A website with photographs is a few gigabytes, multiplied by <code>releasesKept</code>.
 			</p>
 			<p>
 				The <abbr title="Personal Data Server">PDS</abbr> operator pays for that.
