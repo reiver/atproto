@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <link rel="stylesheet" href="/text-readability/readmode.css" />
-<title>AT-Protocol (ATProto): Atmosphereic Websites</title>
+<title>AT-Protocol (ATProto): Atmospheric Websites</title>
 <meta name="author" content="Charles Iliya Krempeaux" />
 <meta name="category" content="atmosphere" />
 <meta name="category" content="atproto" />
@@ -27,7 +27,7 @@
 	<ol>
 		<li><a href="/">Home</a></li>
 		<li><a href="../">AT-Protocol (<abbr title="AT-Protocol">ATProto</abbr>)</a></li>
-		<li><a href="./" aria-current="page">Atmosphereic Websites</a></li>
+		<li><a href="./" aria-current="page">Atmospheric Websites</a></li>
 	</ol>
 </nav>
 
@@ -35,7 +35,7 @@
 <article>
 	<header>
 		<hgroup>
-			<h1 property="headline">Atmosphereic Websites</h1>
+			<h1 property="headline">Atmospheric Websites</h1>
 			<p>
 				a design for storing a website — all of it — in an <abbr title="AT-Protocol">ATProto</abbr> <abbr title="Personal Data Server">PDS</abbr>
 			</p>
@@ -44,6 +44,1220 @@
 			by <a href="https://reiver.link/">Charles Iliya Krempeaux</a>
 		</p>
 	</header>
+	<p>
+		There is something really interesting about the <abbr title="AT-Protocol">ATProto</abbr> <abbr title="Personal Data Server">PDS</abbr>
+		—
+		not only do you truly own your data, avoid vendor lock-in, and can migrate your hosting effortlessly without losing your social graph, but you also get a single portable identity across completely different applications.
+	</p>
+	<p>
+		<mark>What if one of those <em>applications</em> was a website.</mark>
+		What if you could put all the data for a website (the HTML, CSS, JavaScript, images, videos, etc) into an <abbr title="AT-Protocol">ATProto</abbr> <abbr title="Personal Data Server">PDS</abbr>.
+	</p>
+	<p>
+		All of a sudden all those qualities (data ownership, anti- vendor lock-on, effortless hosting migration, a single portable identity) would also apply to a website and its data.
+		And that is really interesting!
+	</p>
+	<p>
+		<mark>In this article we are calling this to <strong>atmospheric website</strong>.</mark>
+	</p>
+	<section>
+		<h1>Introduction</h1>
+		<p>
+			A traditional website lives on somebody's hosting account.
+			If the hosting account lapses, your website is gone.
+			If the company is bought, your website is gone.
+			If they they don't like you, your website is gone.
+		</p>
+		<p>
+			If you want to move, you move the files yourself and hope you remembered the redirects.
+		</p>
+		<p>
+			<mark>What if the website lived in the repository too?</mark>
+		</p>
+		<p>
+			This article designs that — the <strong>atmospheric website</strong>
+			Not “a blog whose posts happen to be <abbr title="AT-Protocol">ATProto</abbr> records” — that already exists several times over — but an ordinary website, with arbitrary files at arbitrary paths, stored in a <strong><abbr title="Personal Data Server">PDS</abbr></strong> and served from there.
+		</p>
+		<p>
+			It assumes you know how the web works and are comfortable reading <abbr title="JavaScript Object Notation">JSON</abbr>.
+			It does <em>not</em> assume you know <abbr title="AT-Protocol">ATProto</abbr>. The next section covers everything you need.
+		</p>
+		<p>
+			One honest note up front.
+			Several people tried this in 2024 and wrote it up, and the usual trick was to link people straight at the <abbr title="Personal Data Server">PDS</abbr>.
+			That no longer works — <abbr title="Personal Data Server">PDS</abbr> software has since been hardened specifically to stop it.
+			This design takes that as a given and builds around it rather than against it.
+		</p>
+	</section>
+	<section>
+		<h1>What You Need To Know About <abbr title="AT-Protocol">ATProto</abbr></h1>
+		<p>
+			Seven ideas. If you already know them, skip to <a href="#the-problem">The Problem</a>.
+		</p>
+		<section>
+			<h1>Repositories and Records</h1>
+			<p>
+				Every <abbr title="AT-Protocol">ATProto</abbr> account owns one <strong>repository</strong>: a signed, append-only collection of <abbr title="JavaScript Object Notation">JSON</abbr>-like documents called <strong>records</strong>.
+				A Bluesky post is a record. So is a like, a follow, a profile.
+			</p>
+			<p>
+				A record has no author field and no identifier field.
+				Its author is <em>the repository it is in</em>. Its name is <em>where it sits</em>.
+			</p>
+			<figure>
+				<pre><code>
+at://did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f
+     └─────┬─────┘ └───────┬────────┘ └─────┬─────┘
+      the account   the collection   the record key
+        (a DID)        (an NSID)        (an rkey)
+				</code></pre>
+			</figure>
+			<p>
+				The account identifier is a <strong><abbr title="Decentralized IDentifier">DID</abbr></strong>, and it is permanent.
+				A handle like <code>alice.example.com</code> is a nickname that points at it and can change at any time.
+				Always key on the <abbr title="Decentralized IDentifier">DID</abbr>.
+			</p>
+			<p>
+				The <strong>collection</strong> is an <strong><abbr title="Namespaced IDentifier">NSID</abbr></strong> — a reversed domain name plus a name, like <code>app.bsky.feed.post</code>.
+				It says what kind of record this is. Whoever controls the domain controls the meaning.
+			</p>
+			<p>
+				The <strong>record key</strong> is the filename-ish part. Remember it; it matters later.
+			</p>
+		</section>
+		<section>
+			<h1>Lexicons</h1>
+			<p>
+				A <strong>Lexicon</strong> is a schema.
+				It is a <abbr title="JavaScript Object Notation">JSON</abbr> document saying what a record type's fields are, which of them are required, and what shape each one has.
+			</p>
+			<p>
+				Lexicons are named by <abbr title="Namespaced IDentifier">NSID</abbr>, and the <abbr title="Namespaced IDentifier">NSID</abbr> says who gets to define it.
+				Whoever controls <code>bsky.app</code> defines <code>app.bsky.feed.post</code>. Nobody else can.
+			</p>
+			<p>
+				A Lexicon for a record also declares what that record's <em>keys</em> look like. There are four choices, and this design uses two of them:
+			</p>
+			<dl>
+				<dt><code>tid</code></dt>
+				<dd>
+					<p>
+						A <strong><abbr title="Timestamp IDentifier">TID</abbr></strong> — a 13-character, sortable, base-32 encoding of a microsecond timestamp plus 10 random bits.
+						<code>3m2kqz7x4bc2s</code> is one.
+						The usual choice when records accumulate over time and their order matters.
+					</p>
+				</dd>
+
+				<dt><code>any</code></dt>
+				<dd>
+					<p>
+						Any string the record key syntax allows. Used when the key itself means something — a name, a domain, an identifier from somewhere else.
+					</p>
+				</dd>
+
+				<dt><code>literal:self</code></dt>
+				<dd>
+					<p>
+						Exactly one record of this type per repository, always at the key <code>self</code>. Profiles work this way.
+					</p>
+				</dd>
+
+				<dt><code>nsid</code></dt>
+				<dd>
+					<p>
+						The key is itself an <abbr title="Namespaced IDentifier">NSID</abbr>.
+					</p>
+				</dd>
+			</dl>
+			<p>
+				One more property of Lexicons matters a great deal later. <mark>They may grow, but they may not change.</mark>
+			</p>
+			<p>
+				A new field may be added if it is optional.
+				A field may not be renamed, may not change type, and may not gain, lose or alter a size limit.
+				Anything else needs a new name, which in practice means a new <abbr title="Namespaced IDentifier">NSID</abbr> and a migration.
+			</p>
+			<p>
+				So a Lexicon decision is close to permanent.
+				That is why several choices in this article are made conservatively, and why a few are deliberately left open rather than guessed at.
+			</p>
+		</section>
+		<section>
+			<h1>Blobs</h1>
+			<p>
+				Records are small structured documents. They are not where you put a photo.
+			</p>
+			<p>
+				Binary files live in <strong>blobs</strong>, which are stored <em>beside</em> the repository rather than inside it.
+				A record refers to one with a small object:
+			</p>
+			<figure>
+				<pre><code>
+{
+  "$type": "blob",
+  "ref":   { "$link": "bafkreid2qhsmrp3xkgsgdnrpfv5kvqtdrmzn3zrvs4ryvvxqsobbsdnqa4" },
+  "mimeType": "text/css",
+  "size": 4213
+}
+				</code></pre>
+			</figure>
+			<p>
+				That reference costs roughly 100 bytes whether the blob is 300 bytes or 300 megabytes.
+			</p>
+			<p>
+				You upload a blob with <code>com.atproto.repo.uploadBlob</code> and download it with <code>com.atproto.sync.getBlob</code>.
+			</p>
+		</section>
+		<section>
+			<h1><abbr title="Content IDentifier">CID</abbr>s</h1>
+			<p>
+				That <code>$link</code> value is a <strong><abbr title="Content IDentifier">CID</abbr></strong> — a <strong>Content IDentifier</strong>.
+				It is a hash of the bytes, wrapped in a little metadata about which hash and which format.
+			</p>
+			<p>
+				For blobs it is always the same recipe: <abbr title="Content IDentifier">CID</abbr> version 1, codec <code>raw</code>, hash <code>sha-256</code>, printed in base32.
+				Blob <abbr title="Content IDentifier">CID</abbr>s therefore always begin <code>bafkrei</code>.
+			</p>
+			<p>
+				Three consequences, and this design leans on all three.
+			</p>
+			<dl>
+				<dt>Identical bytes produce an identical <abbr title="Content IDentifier">CID</abbr>.</dt>
+				<dd>Upload the same file twice and you get one blob, not two.</dd>
+
+				<dt>A <abbr title="Content IDentifier">CID</abbr> can be computed offline.</dt>
+				<dd>A <code>sha-256</code> and some framing. You know a file's <abbr title="Content IDentifier">CID</abbr> before you talk to any server.</dd>
+
+				<dt>A <abbr title="Content IDentifier">CID</abbr> is a verifiable name.</dt>
+				<dd>Anybody holding the bytes can check they are the right bytes. No trust in the server required.</dd>
+			</dl>
+			<p>
+				Records have <abbr title="Content IDentifier">CID</abbr>s too, computed over their canonical <abbr title="Concise Binary Object Representation">CBOR</abbr> encoding rather than their <abbr title="JavaScript Object Notation">JSON</abbr> form. Those begin <code>bafyrei</code>.
+				A <strong>strong reference</strong> is a pair of <code>uri</code> and <code>cid</code> — it names a record <em>and</em> pins which version of it was meant.
+			</p>
+		</section>
+		<section>
+			<h1>Reading And Writing</h1>
+			<p>
+				Everything a client does is ordinary <abbr title="HyperText Transfer Protocol">HTTP</abbr>.
+				The convention is called <strong><abbr title="eXtensible Remote Procedure Call">XRPC</abbr></strong>, and it is barely an <abbr title="Application Programming Interface">API</abbr> design at all: every endpoint is an <abbr title="Namespaced IDentifier">NSID</abbr>, and the <abbr title="Uniform Resource Locator">URL</abbr> is that <abbr title="Namespaced IDentifier">NSID</abbr> placed after <code>/xrpc/</code>.
+			</p>
+			<figure>
+				<pre><code>
+GET   https://pds.example.com/xrpc/com.atproto.repo.getRecord?repo=…&amp;collection=…&amp;rkey=…
+POST  https://pds.example.com/xrpc/com.atproto.repo.putRecord
+				</code></pre>
+			</figure>
+			<p>
+				Reads need no login. Writes need one, and only ever to the account's own repository.
+			</p>
+			<p>
+				Six endpoints appear in this article:
+			</p>
+			<figure>
+				<table>
+					<thead>
+						<tr><th>Endpoint</th><th>What it does</th></tr>
+					</thead>
+					<tbody>
+						<tr><td><code>com.atproto.repo.createRecord</code></td><td>write a new record</td></tr>
+						<tr><td><code>com.atproto.repo.putRecord</code></td><td>create or overwrite the record at a known key</td></tr>
+						<tr><td><code>com.atproto.repo.deleteRecord</code></td><td>remove one</td></tr>
+						<tr><td><code>com.atproto.repo.applyWrites</code></td><td>several of the above, in one batch</td></tr>
+						<tr><td><code>com.atproto.repo.uploadBlob</code></td><td>upload bytes</td></tr>
+						<tr><td><code>com.atproto.sync.getBlob</code></td><td>download them again</td></tr>
+					</tbody>
+				</table>
+			</figure>
+			<p>
+				Each write produces a <strong>commit</strong> — a signed statement of the repository's new state.
+				The commit is what proves the change came from the account that owns the repository, and it is what the next section broadcasts.
+			</p>
+		</section>
+		<section>
+			<h1>The Firehose</h1>
+			<p>
+				Every <abbr title="Personal Data Server">PDS</abbr> publishes a live stream of every repository change it hosts.
+				Relays aggregate those streams; anybody can subscribe.
+				And this is how the network sees an account's posts without its server having to send them anywhere in particular.
+			</p>
+			<p>
+				<mark>The stream carries the actual record bytes.</mark>
+				It does not carry blob bytes — the field that once did is deprecated and is now always empty.
+			</p>
+			<p>
+				That single asymmetry is the most important fact in this article.
+			</p>
+		</section>
+		<section>
+			<h1>The <abbr title="Personal Data Server">PDS</abbr></h1>
+			<p>
+				A <strong>Personal Data Server</strong> (<strong><abbr title="Personal Data Server">PDS</abbr></strong>) hosts repositories, stores blobs, signs commits, logs users in, and publishes the firehose.
+				“Personal” does not mean one per person — a <abbr title="Personal Data Server">PDS</abbr> usually hosts many accounts.
+			</p>
+			<p>
+				An account's <abbr title="Personal Data Server">PDS</abbr> is found by resolving its <abbr title="Decentralized IDentifier">DID</abbr> to a <abbr title="Decentralized IDentifier">DID</abbr> document and reading the service entry.
+				It can change — that is the point. The account moves, the <abbr title="Decentralized IDentifier">DID</abbr> stays.
+			</p>
+		</section>
+	</section>
+	<section id="the-problem">
+		<h1>The Problem</h1>
+		<p>
+			A website is a map. Paths on the left, bytes on the right.
+		</p>
+		<figure>
+			<pre><code>
+/                     →  &lt;!DOCTYPE html&gt;…
+/css/main.css         →  :root { --fg: #111 }…
+/img/photo.jpg        →  ÿØÿà JFIF…
+/blog/hello/          →  &lt;!DOCTYPE html&gt;…
+			</code></pre>
+		</figure>
+		<p>
+			A repository is also a map — but from <code>collection/rkey</code> to records.
+			Those two shapes are not the same shape, and fitting one into the other raises exactly two questions.
+		</p>
+		<ol>
+			<li><p>Where do the <strong>bytes</strong> go?</p></li>
+			<li><p>Where does the <strong>map</strong> go?</p></li>
+		</ol>
+		<p>
+			Both have forced answers. Neither answer is a matter of taste.
+		</p>
+	</section>
+	<section>
+		<h1>Where The Bytes Go: Blobs, Because Of The Firehose</h1>
+		<p>
+			A page's <abbr title="HyperText Markup Language">HTML</abbr> could go straight into a record as a string.
+			Real projects do this — one popular <abbr title="AT-Protocol">ATProto</abbr> blogging lexicon stores the entire article body as a string field capped at 100,000 characters.
+		</p>
+		<p>
+			Do not do it for a website.
+		</p>
+		<p>
+			Recall the asymmetry: <mark>the firehose carries record bytes and does not carry blob bytes.</mark>
+			So the choice is not “record or blob”. The choice is:
+		</p>
+		<figure>
+			<table>
+				<thead>
+					<tr><th></th><th>In a record</th><th>In a blob</th></tr>
+				</thead>
+				<tbody>
+					<tr><td>A 400 <abbr title="kilobyte">KB</abbr> page costs the network…</td><td>400 <abbr title="kilobyte">KB</abbr>, on every edit</td><td>about 80 bytes, on every edit</td></tr>
+					<tr><td>Who receives it</td><td>every relay, mirror, and firehose consumer</td><td>only whoever asks for it</td></tr>
+					<tr><td>Size ceiling</td><td>about 1 <abbr title="mebibyte">MiB</abbr>, and you should stay far below</td><td>whatever your <abbr title="Personal Data Server">PDS</abbr> allows</td></tr>
+					<tr><td>Deduplicated across versions</td><td>no</td><td>yes, automatically</td></tr>
+				</tbody>
+			</table>
+		</figure>
+		<p>
+			Every byte in a record is <strong>broadcast to the entire network on every write</strong>.
+			A site with fifty pages and a hundred images, redeployed weekly, would be shouting megabytes at every relay operator on the network forever, for content almost none of them want.
+		</p>
+		<p>
+			Put the content in blobs.
+		</p>
+		<p>
+			There is a hard limit sitting behind the soft argument, too.
+			A single firehose commit message caps its payload at 2,000,000 bytes and carries at most 200 operations.
+			A website that tried to live inside records would collide with that almost immediately.
+		</p>
+	</section>
+	<section>
+		<h1>Where The Map Goes: Not In Record Keys</h1>
+		<p>
+			The obvious design is one record per file, with the path as the record key:
+		</p>
+		<figure>
+			<pre><code>
+at://did:plc:alice/community.lexicon.website.file//css/main.css      ← does not work
+				</code></pre>
+		</figure>
+		<p>
+			It does not work, and it cannot be made to work.
+		</p>
+		<p>
+			A record key may contain only these characters:
+		</p>
+		<figure>
+			<pre><code>
+A-Z   a-z   0-9   .   -   _   :   ~
+			</code></pre>
+		</figure>
+		<p>
+			No <code>/</code>. No spaces. No <code>+</code>, <code>(</code>, <code>)</code>, <code>=</code>, <code>@</code>, <code>#</code>.
+			And percent-encoding is no way out: <code>%</code> is explicitly reserved and not currently supported.
+		</p>
+		<p>
+			Nor is there any nesting. A repository path is exactly two segments, <code>collection/rkey</code>.
+			There is nowhere to put a directory tree.
+		</p>
+		<p>
+			Paths could of course be encoded — base32, or <code>:</code> substituted for <code>/</code>.
+			But then <code>at://…/website.file/c3M6bWFpbi5jc3M</code> is the public, permanent name of a stylesheet, and every tool that wants to know what a file is called has to decode it first.
+		</p>
+		<p>
+			So the map goes where the constraint allows it to go: <strong>inside a record's value</strong>, as a list of entries.
+		</p>
+		<figure>
+			<pre><code>
+{
+  "path": "/css/main.css",
+  "blob": { "$type": "blob", "ref": { "$link": "bafkreid2q…" }, "mimeType": "text/css", "size": 4213 },
+  "contentType": "text/css; charset=utf-8"
+}
+			</code></pre>
+		</figure>
+		<p>
+			One list, one record, one lookup. The whole routing table of the site arrives in a single fetch.
+		</p>
+		<section>
+			<h1>Why <code>contentType</code> Sits Next To <code>mimeType</code></h1>
+			<p>
+				They look redundant. They are not, and dropping either one breaks sites.
+			</p>
+			<dl>
+				<dt><code>blob.mimeType</code> is the <abbr title="Personal Data Server">PDS</abbr>'s word.</dt>
+				<dd>
+					<p>
+						A <abbr title="Personal Data Server">PDS</abbr> is allowed to sniff an upload and record a different type than the one declared.
+						It then <em>enforces</em> its answer: create a record claiming a type that disagrees with the stored blob and the write is rejected.
+						You do not get to choose this value.
+					</p>
+				</dd>
+
+				<dt><code>contentType</code> is the author's intent.</dt>
+				<dd>
+					<p>
+						It carries the <code>charset</code>, and it is what the serving service actually puts on the wire.
+					</p>
+				</dd>
+			</dl>
+			<p>
+				If a <abbr title="Personal Data Server">PDS</abbr> sniffs your stylesheet as <code>text/plain</code>, <code>blob.mimeType</code> will say <code>text/plain</code> forever — and the site still renders correctly, because the server sends <code>contentType</code>.
+			</p>
+			<p>
+				This split is not novel. <strong>ATFile</strong>, which stores arbitrary files in a <abbr title="Personal Data Server">PDS</abbr>, arrived at the same place independently: it keeps <code>file.mimeType</code> and <code>file.name</code> separately from the blob's own <code>mimeType</code>.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>The Design</h1>
+		<p>
+			Four record types.
+		</p>
+		<figure>
+			<table>
+				<thead>
+					<tr><th>Collection</th><th>Record key</th><th></th><th>What it is</th></tr>
+				</thead>
+				<tbody>
+					<tr><td><code>community.lexicon.website.site</code></td><td><code>any</code></td><td><strong>mutable</strong></td><td>the pointer — one per website</td></tr>
+					<tr><td><code>community.lexicon.website.release</code></td><td><code>tid</code></td><td>immutable</td><td>one version of the whole site</td></tr>
+					<tr><td><code>community.lexicon.website.manifest</code></td><td><code>tid</code></td><td>immutable</td><td>spill-over file list, for large sites</td></tr>
+					<tr><td><code>community.lexicon.website.routing</code></td><td><code>tid</code></td><td>immutable</td><td>index filenames, redirects, headers</td></tr>
+				</tbody>
+			</table>
+		</figure>
+		<p>
+			Exactly one of them can be edited. Everything else is written once and never touched again.
+		</p>
+		<figure>
+			<pre><code>
+    community.lexicon.website.site/self          ← the only mutable record
+         │                      │
+ current │                      │ routing
+         ▼                      ▼
+     release/3m2c…         routing/3m2c…
+         │
+         │  entries[]            or             shards[]
+         ▼                                         ▼
+  { path, blob, contentType }               manifest/3m2c…
+         │                                         │ entries[]
+         │ blob.ref.$link                          ▼
+         ▼
+      bafkrei…   ← the bytes. out of band. off the firehose.
+			</code></pre>
+		</figure>
+		<section>
+			<h1>The Site Record</h1>
+			<p>
+				Small, mutable, and the only thing in the system that changes.
+			</p>
+			<figure>
+				<pre><code>
+{
+  "$type": "community.lexicon.website.site",
+  "name": "reiver.link",
+  "current": {
+    "uri": "at://did:plc:alice/community.lexicon.website.release/3m2kqz7x4bc2s",
+    "cid": "bafyreihx3nq6vd4jlmzt2wc7kpnxs5rgu4e6ybzk3tqvh2mfdwlc5jq7ai"
+  },
+  "routing": {
+    "uri": "at://did:plc:alice/community.lexicon.website.routing/3m2kqz7x4bc2s",
+    "cid": "bafyreib4qmj7xkn2vpsd6hwcz3gtlyr5e8af9uqkm4vtnb3jsxcd7wpr2y"
+  },
+  "domains": [ "reiver.link", "www.reiver.link" ],
+  "keep": 7,
+  "createdAt": "2026-12-10T17:00:00.000Z"
+}
+				</code></pre>
+			</figure>
+			<p>
+				About three hundred bytes. That is the entire cost of a deploy on the firehose.
+			</p>
+			<p>
+				The record key is <code>any</code>, so <code>self</code> is the default website and <code>blog</code>, <code>docs</code> and <code>wiki</code> are siblings.
+				One account, many websites, no extra machinery.
+			</p>
+		</section>
+		<section>
+			<h1>The Release Record</h1>
+			<p>
+				One version of the whole site, written once, never edited.
+			</p>
+			<figure>
+				<pre><code>
+{
+  "$type": "community.lexicon.website.release",
+  "site": "at://did:plc:alice/community.lexicon.website.site/self",
+  "routing": { "uri": "at://…/community.lexicon.website.routing/3m2kqz7x4bc2s", "cid": "bafyrei…" },
+  "prev":    { "uri": "at://…/community.lexicon.website.release/3m2kqy1a9rr2n", "cid": "bafyrei…" },
+  "createdAt": "2026-12-10T17:00:00.000Z",
+  "entries": [
+    { "path": "/default.html",
+      "blob": { "$type": "blob", "ref": { "$link": "bafkreib7h…" }, "mimeType": "text/html",  "size":   8412 },
+      "contentType": "text/html; charset=utf-8" },
+
+    { "path": "/css/main.css",
+      "blob": { "$type": "blob", "ref": { "$link": "bafkreid2q…" }, "mimeType": "text/css",   "size":   4213 },
+      "contentType": "text/css; charset=utf-8" },
+
+    { "path": "/img/photo.jpg",
+      "blob": { "$type": "blob", "ref": { "$link": "bafkreif9x…" }, "mimeType": "image/jpeg", "size": 184022 },
+      "contentType": "image/jpeg" }
+  ]
+}
+				</code></pre>
+			</figure>
+			<p>
+				An entry costs roughly 150 bytes — about 30 for the path, about 100 for the blob reference (the <abbr title="Content IDentifier">CID</abbr> alone is 36 binary bytes), about 25 for the content type.
+				A record should stay under about 1 <abbr title="mebibyte">MiB</abbr>, so <mark>a single release record holds roughly 7,000 files</mark>.
+			</p>
+			<p>
+				Past that the list spills into <code>manifest</code> records, and the release carries <code>shards</code> — a list of strong references — instead of <code>entries</code>.
+			</p>
+			<p>
+				A release carries <strong>either <code>entries</code> or <code>shards</code>, never both</strong>.
+				Allowing both would mean every path lookup has to check two places, to save a round trip that caching already saves.
+			</p>
+			<p>
+				Shards are immutable and content-addressed.
+				So a serving service fetches a release's shards once and keeps them for as long as that release exists.
+			</p>
+		</section>
+		<section>
+			<h1>The Routing Record</h1>
+			<p>
+				Everything that is a rule about paths rather than a file at a path.
+			</p>
+			<figure>
+				<pre><code>
+{
+  "$type": "community.lexicon.website.routing",
+  "index": [ "default.html", "default.gmni", "index.html" ],
+  "notFound": "/404.html",
+  "redirects": [
+    { "from": "/old-page", "to": "/new-page", "status": 301 }
+  ],
+  "headers": [
+    { "path": "/assets/*", "set": { "Cache-Control": "public, max-age=31536000, immutable" } }
+  ],
+  "createdAt": "2026-12-10T17:00:00.000Z"
+}
+				</code></pre>
+			</figure>
+			<p>
+				<code>index</code> is the interesting one, and it is deliberately not called <code>index.html</code> anywhere in the protocol.
+			</p>
+			<p>
+				The entries are <strong>filenames, not paths</strong> — no leading slash — and they are tried inside whichever directory was requested:
+			</p>
+			<figure>
+				<pre><code>
+index = [ "default.html", "default.gmni", "BANANA.txt" ]
+
+GET /          →  try  /default.html        /default.gmni        /BANANA.txt
+GET /blog/     →  try  /blog/default.html   /blog/default.gmni   /blog/BANANA.txt
+GET /a/b/c/    →  try  /a/b/c/default.html  …
+			</code></pre>
+			</figure>
+			<p>
+				The server serves <strong>the first candidate it both finds in the release and knows how to handle</strong>.
+			</p>
+			<p>
+				That second condition is the whole reason the list is ordered rather than a single value.
+				A Gemini server walks straight past <code>default.html</code> and serves <code>default.gmni</code>.
+				An <abbr title="HyperText Transfer Protocol">HTTP</abbr> server does the opposite.
+				Same records, different servers, no per-server configuration anywhere.
+			</p>
+		</section>
+		<section>
+			<h1>Why Routing Is Referenced Twice</h1>
+			<p>
+				Both the site record and each release record point at a routing record. This looks like duplication and is not.
+			</p>
+			<figure>
+				<pre><code>
+site/self        routing → routing/3m2c…     ← the live one. this is what servers read.
+                 current → release/3m2c…
+
+release/3m2c…    routing → routing/3m2c…     ← what this version was deployed with
+release/3m2b…    routing → routing/3m2a…     ← an older one. still recorded.
+release/3m2a…    routing → routing/3m2a…
+			</code></pre>
+			</figure>
+			<p>
+				The site record's <code>routing</code> is <strong>authoritative for serving</strong>.
+				Each release's <code>routing</code> is <strong>the historical note</strong> of what that version was deployed with.
+			</p>
+			<p>
+				Those two roles pull in opposite directions and both are wanted.
+			</p>
+			<dl>
+				<dt>Routing should be editable without redeploying.</dt>
+				<dd>Fixing one redirect should not mean rewriting a megabyte-sized file list. With the live pointer on the site record, it is one small write.</dd>
+
+				<dt>Routing should roll back with the content.</dt>
+				<dd>A redirect to <code>/new-page</code> only makes sense in a version that <em>has</em> a <code>/new-page</code>. A <code>notFound</code> of <code>/404.html</code> only works if that file is in that release. Because each release remembers its own, a rollback can restore both: point <code>current</code> at the old release and <code>routing</code> at the routing record that release names. Two fields, one write.</dd>
+			</dl>
+			<p>
+				And because routing records are separate and immutable, fifty releases whose routing never changed all reference <em>one</em> routing record, which a server fetches once.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>What A Release Really Is</h1>
+		<p>
+			A release is one version of the whole site — the nearest familiar things are a git commit, a container image manifest, or a deploy on a static host.
+		</p>
+		<p>
+			But the reason it is <em>its own record</em>, rather than a field on the site record, is not a web-design preference.
+			It is a property of <abbr title="AT-Protocol">ATProto</abbr>.
+			And it is the single most useful thing the protocol gives this design for free.
+		</p>
+		<section>
+			<h1>Blobs Are Refcounted, And Deletion Is Immediate</h1>
+			<p>
+				<mark>A blob lives exactly as long as some current record in the repository points at it.</mark>
+			</p>
+			<p>
+				When a record is deleted, the <abbr title="Personal Data Server">PDS</abbr> checks whether any other current record in that repository still references each of its blobs.
+				If none does, <strong>the blob is deleted along with the record</strong>. There is no grace period on that path.
+			</p>
+			<p>
+				(There is a grace period on the other path. A blob that is uploaded but never referenced is garbage collected after at least an hour. Those are different timers for different situations, and only the first one can destroy something somebody wanted.)
+			</p>
+			<p>
+				So imagine the file list lived directly on the mutable site record.
+				You deploy. The record is overwritten. Every blob the old list referenced and the new one does not is <strong>deleted on the spot</strong>.
+			</p>
+			<p>
+				No history, no rollback, no undo — <abbr title="AT-Protocol">ATProto</abbr> keeps no record history and leaves no tombstone behind a deletion.
+				One bad deploy and last week's site does not exist anywhere.
+			</p>
+			<p>
+				Giving each version its own record turns that liability into the retention mechanism.
+			</p>
+		</section>
+		<section>
+			<h1>Three Days Of A Website</h1>
+			<figure>
+				<pre><code>
+Monday      release/3m2a…    /default.html → bafkreiAAA    /logo.png → bafkreiBBB
+Tuesday     release/3m2b…    /default.html → bafkreiCCC    /logo.png → bafkreiBBB
+Wednesday   release/3m2c…    /default.html → bafkreiDDD    /logo.png → bafkreiBBB
+
+site/self        current  →  release/3m2c…
+				</code></pre>
+			</figure>
+			<p>
+				Three releases, three records, all in the same repository.
+			</p>
+			<ul>
+				<li>
+					<p>
+						All three reference <code>bafkreiBBB</code>, so <strong>the logo is stored once</strong>.
+						Blobs are content-addressed.
+						So deduplication is not a feature anybody implemented — it is just what happens.
+					</p>
+				</li>
+				<li>
+					<p>
+						<code>bafkreiAAA</code> and <code>bafkreiCCC</code> are still alive, because Monday's and Tuesday's records still point at them.
+					</p>
+				</li>
+				<li>
+					<p>
+						<strong>Roll back to Tuesday</strong>: write <code>current → release/3m2b…</code>. One three-hundred-byte write.
+						It works instantly, and it works <em>because Tuesday's bytes were never deleted</em>.
+					</p>
+				</li>
+				<li>
+					<p>
+						<strong>Prune Monday</strong>: delete <code>release/3m2a…</code>.
+						<code>bafkreiAAA</code> is now referenced by nothing, so the <abbr title="Personal Data Server">PDS</abbr> deletes it.
+						<code>bafkreiBBB</code> survives — Tuesday and Wednesday still want it.
+					</p>
+				</li>
+			</ul>
+			<p>
+				Retention policy is therefore just a count: how many release records do I keep?
+				There is no garbage collector to write. <strong>The <abbr title="Personal Data Server">PDS</abbr> already is one.</strong>
+			</p>
+		</section>
+		<section>
+			<h1><code>keep</code></h1>
+			<p>
+				The count lives in the site record, defaulting to <strong>7</strong>:
+			</p>
+			<figure>
+				<pre><code>
+"keep": 7
+				</code></pre>
+			</figure>
+			<p>
+				After a successful deploy, delete release records older than the newest seven.
+				The <abbr title="Personal Data Server">PDS</abbr> then frees exactly the blobs no surviving release references.
+			</p>
+			<p>
+				It belongs in a record rather than in a deploy tool's configuration file for a specific reason:
+				<strong>every tool on every machine must prune the same way</strong>.
+				If it were local configuration, a continuous-integration job with a different default would silently destroy the rollback history that somebody's laptop was relying on.
+			</p>
+			<p>
+				It is also the one number a <abbr title="Personal Data Server">PDS</abbr> operator will care about, since it multiplies the storage a website costs them. Putting it somewhere they can read it is the polite thing to do.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>Deploying</h1>
+		<p>
+			Recall that a blob's <abbr title="Content IDentifier">CID</abbr> is just <code>sha-256</code> of its bytes in a standard wrapper.
+			So a deploy tool knows every file's final <abbr title="Content IDentifier">CID</abbr> <em>before it contacts the server</em>. That makes the whole algorithm fall out:
+		</p>
+		<figure>
+			<pre><code>
+1.  Build the site. For each file:  cid := CIDv1(raw, sha256(bytes))
+
+2.  Read the current release. Diff by CID.
+
+3.  For each file whose CID is not already in the old release:
+        com.atproto.repo.uploadBlob   →   blob reference
+    For every unchanged file:
+        reuse the old release's blob reference, verbatim.
+
+4.  If sharded:  createRecord each manifest shard.
+5.  If routing changed:  createRecord the routing record.
+6.  createRecord the release.
+
+7.  putRecord the site record            ← the deploy. everything before this was invisible.
+        current  →  the new release
+        routing  →  the new routing record
+        swapRecord: &lt;cid of the site record read in step 2&gt;
+
+8.  deleteRecord releases older than the newest `keep`.
+			</code></pre>
+		</figure>
+		<p>
+			Four properties come from the protocol rather than from the tool.
+		</p>
+		<dl>
+			<dt>Only changed bytes move.</dt>
+			<dd>
+				<p>
+					Unchanged blob references are legal in the new release because the <abbr title="Personal Data Server">PDS</abbr> accepts any blob that is <em>already referenced</em> or <em>in temporary storage</em> — and the old release is still referencing them.
+					A one-file change on a thousand-file site uploads one file.
+				</p>
+			</dd>
+
+			<dt>The deploy is atomic.</dt>
+			<dd>
+				<p>
+					Steps 4 through 6 are invisible — nothing points at those records yet.
+					So nothing serves them.
+					The entire user-visible switch is step 7 — a single <code>putRecord</code> of a three-hundred-byte record.
+					There is no window in which half the old site and half the new site are live.
+				</p>
+			</dd>
+
+			<dt>Concurrent deploys cannot clobber each other.</dt>
+			<dd>
+				<p>
+					<code>putRecord</code> takes a <code>swapRecord</code> parameter: compare-and-swap against the previous record's <abbr title="Content IDentifier">CID</abbr>.
+					If somebody else deployed during the upload, the write fails instead of silently winning.
+					(<code>applyWrites</code> has the same facility at commit granularity via <code>swapCommit</code>.)
+				</p>
+			</dd>
+
+			<dt>It resumes.</dt>
+			<dd>
+				<p>
+					Steps 3 through 6 are idempotent. Same bytes produce the same <abbr title="Content IDentifier">CID</abbr>, and re-uploading a blob the <abbr title="Personal Data Server">PDS</abbr> already has “results in no change”.
+					If the tool dies partway, the orphaned uploads expire on their own and the next run redoes the work.
+				</p>
+			</dd>
+		</dl>
+	</section>
+	<section>
+		<h1>Serving: The Part <abbr title="AT-Protocol">ATProto</abbr> Does Not Give You</h1>
+		<p>
+			Everything so far has been about storage.
+			And storage is the part that works beautifully.
+			But serving is where the design has to add a component that the protocol does not supply.
+		</p>
+		<section>
+			<h1>You Cannot Point A Browser At A <abbr title="Personal Data Server">PDS</abbr></h1>
+			<p>
+				In 2024 several people noticed that an <abbr title="HyperText Markup Language">HTML</abbr> file could be uploaded as a blob and the <code>getBlob</code> link handed out, and wrote it up as free web hosting.
+				That no longer works. <abbr title="Personal Data Server">PDS</abbr> software was hardened specifically against it.
+			</p>
+			<p>
+				Here is what a <abbr title="Personal Data Server">PDS</abbr> actually returns today, measured on 2026-12-10 against a live Bluesky <abbr title="Personal Data Server">PDS</abbr>, for an <abbr title="HyperText Markup Language">HTML</abbr> blob and an image blob alike:
+			</p>
+			<figure>
+				<pre><code>
+HTTP/2 200
+content-type: image/jpeg
+content-disposition: attachment; filename="bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka"
+content-security-policy: default-src 'none'; sandbox
+x-content-type-options: nosniff
+cache-control: private
+access-control-allow-origin: *
+				</code></pre>
+			</figure>
+			<p>
+				Any <em>one</em> of the middle four lines is fatal:
+			</p>
+			<dl>
+				<dt><code>content-disposition: attachment</code></dt>
+				<dd>The browser downloads the file instead of displaying it.</dd>
+
+				<dt><code>content-security-policy: default-src 'none'; sandbox</code></dt>
+				<dd>No scripts, no stylesheets, no images, no subresources of any kind, and an opaque origin.</dd>
+
+				<dt><code>x-content-type-options: nosniff</code></dt>
+				<dd>No recovering the type by any other route.</dd>
+
+				<dt><code>cache-control: private</code></dt>
+				<dd>No shared caching, so every visitor hits the <abbr title="Personal Data Server">PDS</abbr> directly.</dd>
+			</dl>
+			<p>
+				A <code>Range</code> request was also tested, asking for the first hundred bytes. The server returned all 256,555 of them.
+				<strong>No range support means no video seeking.</strong>
+			</p>
+			<p>
+				This is not an oversight to be worked around. It is the documented position:
+				the specification says serving blobs to browsers is “effectively not supported”, and that applications “must proxy blobs … through an independent <abbr title="Content Delivery Network">CDN</abbr>, proxy, or other web service”.
+			</p>
+			<p>
+				Bluesky follows its own advice. Compare the same bytes from their image <abbr title="Content Delivery Network">CDN</abbr>:
+			</p>
+			<figure>
+				<pre><code>
+content-disposition: inline; filename="bafkreihwihm6…jpg"
+cache-control: public, max-age=604800
+				</code></pre>
+			</figure>
+			<p>
+				Bluesky does not serve media from the <abbr title="Personal Data Server">PDS</abbr> either.
+			</p>
+			<p>
+				One line in that response is encouraging, though. <code>access-control-allow-origin: *</code> — blob reads are unauthenticated and fully cross-origin, so anybody at all can build the serving layer.
+			</p>
+		</section>
+		<section>
+			<h1>The Serving Service</h1>
+			<p>
+				So the design requires a component between the browser and the <abbr title="Personal Data Server">PDS</abbr>.
+				Call it the <strong>serving service</strong>.
+			</p>
+			<figure>
+				<pre><code>
+browser ──HTTP──▶  serving service  ──XRPC──▶  PDS
+                        │
+                        ├─ hostname           →  (DID, site key)
+                        ├─ DID                →  PDS         (from the DID document)
+                        ├─ getRecord(site)    →  current release, live routing
+                        ├─ getRecord(release) →  the file list   (cache by CID, forever)
+                        ├─ path               →  entry           (redirects, index, notFound)
+                        └─ getBlob(DID, CID)  →  the bytes       (cache by CID, forever)
+				</code></pre>
+			</figure>
+			<p>
+				And the headers it writes, overriding the <abbr title="Personal Data Server">PDS</abbr> at every point:
+			</p>
+			<figure>
+				<pre><code>
+content-type:        &lt;the entry's contentType&gt;
+content-disposition: inline
+etag:                "&lt;the blob CID&gt;"
+cache-control:       public, max-age=…
+x-content-type-options: nosniff
+content-security-policy: &lt;the site's own policy&gt;
+				</code></pre>
+			</figure>
+			<p>
+				Three good things fall out of content addressing here.
+			</p>
+			<dl>
+				<dt>The <code>ETag</code> is already computed.</dt>
+				<dd>A blob <abbr title="Content IDentifier">CID</abbr> <em>is</em> a hash of exactly the bytes being served. Conditional requests and cache validation are correct by construction rather than by convention.</dd>
+
+				<dt>Cache invalidation is almost trivial.</dt>
+				<dd>Everything below the site record is immutable and content-addressed. The only mutable thing in the entire system is two strong references inside one small record. Invalidation means re-reading that one record.</dd>
+
+				<dt>Deploy notifications are free.</dt>
+				<dd>The serving service subscribes to the firehose. A commit touching <code>community.lexicon.website.site</code> for a known <abbr title="Decentralized IDentifier">DID</abbr> <em>is</em> the deploy notification. No webhooks, no polling.</dd>
+			</dl>
+			<p>
+				Subresource integrity comes free too.
+				A blob <abbr title="Content IDentifier">CID</abbr> carries a <code>sha-256</code> of the exact bytes, which is exactly what an <abbr title="HyperText Markup Language">HTML</abbr> <code>integrity="sha256-…"</code> attribute wants.
+				A tool can generate them mechanically from the file list.
+			</p>
+		</section>
+		<section>
+			<h1>One Origin Per Website, Always</h1>
+			<p>
+				A website is not a picture. It has scripts, cookies, and local storage, and the browser's entire security model is built on the origin.
+			</p>
+			<p>
+				<mark>Two different <abbr title="Decentralized IDentifier">DID</abbr>s must never share an origin.</mark>
+				Alice's JavaScript must not be able to read Bob's local storage.
+				And if they are served from the same hostname, it can.
+			</p>
+			<p>
+				There is a practical snag worth knowing before designing the naming scheme.
+				A wildcard <abbr title="Transport Layer Security">TLS</abbr> certificate covers exactly one label: <code>*.sites.example</code> matches <code>alice.sites.example</code> but <strong>not</strong> <code>alice.blog.sites.example</code>.
+				So a service-assigned hostname has to flatten to a single label — and a <abbr title="Decentralized IDentifier">DID</abbr> cannot be a label, because it contains colons.
+				Something has to be encoded.
+			</p>
+		</section>
+		<section>
+			<h1>Binding A Domain</h1>
+			<p>
+				For a real website you want your own domain, which means proving the domain and the record belong together.
+			</p>
+			<p>
+				There is already a precedent in the <abbr title="AT-Protocol">ATProto</abbr> ecosystem worth copying rather than improving on.
+				The <strong>standard.site</strong> lexicons — a shared schema built jointly by three competing publishing platforms — verify a publication by serving a file containing nothing but an AT-URI:
+			</p>
+			<figure>
+				<pre><code>
+GET https://reiver.link/.well-known/site.standard.publication
+
+at://did:plc:alice/site.standard.publication/3lwafzkjqm25s
+				</code></pre>
+			</figure>
+			<p>
+				The same shape works here:
+			</p>
+			<figure>
+				<pre><code>
+GET https://reiver.link/.well-known/community.lexicon.website
+
+at://did:plc:alice/community.lexicon.website.site/self
+				</code></pre>
+			</figure>
+			<p>
+				Check it in <strong>both</strong> directions: the domain's file names the record, and the record's <code>domains</code> field names the domain.
+				One direction alone is not enough — either anybody can claim a domain they do not control, or any domain can claim a record it does not own.
+			</p>
+			<p>
+				There is a chicken-and-egg problem here.
+				The serving service is what serves the <code>.well-known</code> file.
+				So it has to know the binding before it can verify it.
+				Break the cycle with <abbr title="Domain Name System">DNS</abbr> — the record that points the domain at the service can carry a <abbr title="TeXT">TXT</abbr> record naming the <abbr title="Decentralized IDentifier">DID</abbr> — or verify once, out of band, when the domain is first registered with the service.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>The <abbr title="Personal Data Server">PDS</abbr> Stores Anything; The Server May Be Picky</h1>
+		<p>
+			This is a layering rule, and it is worth stating on its own because it decides a surprising number of smaller questions.
+		</p>
+		<blockquote>
+			<p>
+				A user may put <strong>whatever kind of content they like</strong> into their <abbr title="Personal Data Server">PDS</abbr>.
+				<abbr title="HyperText Markup Language">HTML</abbr>, Markdown, gemtext, whatever.
+				A serving service may have restrictions on what it does and does not support.
+				<strong>The <abbr title="Personal Data Server">PDS</abbr> must not.</strong>
+			</p>
+		</blockquote>
+		<p>
+			Four things follow immediately.
+		</p>
+		<dl>
+			<dt>The lexicon's blob field accepts everything.</dt>
+			<dd>
+				<p>
+					<code>"accept": "*/*"</code>. Any narrower list would be a serving policy smuggled into the protocol layer.
+					ATFile reached the same conclusion for the same reason.
+				</p>
+			</dd>
+
+			<dt><code>contentType</code> is an open string.</dt>
+			<dd>
+				<p>
+					In Lexicon terms that means <code>knownValues</code> — a list of suggestions — and never <code>enum</code>, which is closed.
+					Lexicon evolution rules forbid changing a closed set later, so choosing <code>enum</code> here would permanently exclude every format nobody thought of today.
+				</p>
+			</dd>
+
+			<dt>Many serving services, with different abilities, is the normal case.</dt>
+			<dd>
+				<p>
+					One speaks <abbr title="HyperText Transfer Protocol">HTTP</abbr> and renders <abbr title="HyperText Markup Language">HTML</abbr>.
+					One renders <code>text/markdown</code> into <abbr title="HyperText Markup Language">HTML</abbr> on the way out.
+					One speaks Gemini on port 1965 and serves <code>text/gemini</code> untouched.
+					<strong>They all read the same records, and nothing in the repository changes to accommodate any of them.</strong>
+				</p>
+			</dd>
+
+			<dt>No “render me” hint is needed, or wanted.</dt>
+			<dd>
+				<p>
+					<code>contentType</code> already tells a server everything it needs in order to decide whether it can handle a file.
+					Adding a hint would move the server's decision into the author's record, which is exactly the layering mistake the rule exists to prevent.
+				</p>
+			</dd>
+		</dl>
+		<p>
+			The cost lands on the serving service, and it should be stated plainly: <strong>because the store is permissive, the server cannot be</strong>.
+			It must not simply echo whatever <code>contentType</code> an author wrote.
+			It needs an allow-list: types it recognises are served as declared and <code>inline</code>; everything else is served as <code>application/octet-stream</code> and <code>attachment</code>.
+			A permissive store is correct.
+			And it is precisely why a permissive server would not be.
+		</p>
+		<p>
+			There is one last thing this rule reveals, once it is taken seriously.
+			Strip out the content restrictions and these records no longer describe <em>a website</em>.
+			They describe a map from paths to bytes with content types attached — <strong>a file tree</strong>.
+		</p>
+		<p>
+			A website is what a web server makes of that tree.
+			A gemlog is what a Gemini server makes of it.
+			A file listing is what a file browser makes of it.
+			The name says website because that is what it is for; the model is more general than its name.
+		</p>
+	</section>
+	<section>
+		<h1>Where This Gets Hard</h1>
+		<p>
+			Five things this design does not solve, in rough order of how likely each is to actually hurt.
+		</p>
+		<section>
+			<h1>Storage Economics</h1>
+			<p>
+				A microblogging account is a few megabytes. A website with photographs is a few gigabytes, multiplied by <code>keep</code>.
+			</p>
+			<p>
+				The <abbr title="Personal Data Server">PDS</abbr> operator pays for that.
+				And they did not sign up to be a web host.
+				The specification already tells operators to impose <strong>total blob quotas per account</strong> rather than only per-blob size limits, and there is an open request for a proper mechanism.
+			</p>
+			<p>
+				<mark>This is the most likely thing to kill the idea.
+				And it is a social problem rather than a technical one.</mark>
+				Any serious deployment needs an answer to “who is paying, and does their operator know?” before it needs another protocol feature.
+			</p>
+		</section>
+		<section>
+			<h1>Video</h1>
+			<p>
+				A Bluesky repository host currently allows blobs up to 300 <abbr title="megabyte">MB</abbr>, which is generous.
+				But that number is <em>not discoverable</em>: most servers do not report a <code>blobUploadLimit</code> at all, so a deploy tool cannot ask.
+				ATFile hit exactly this and hardcodes a conservative default rather than guessing.
+			</p>
+			<p>
+				And there is no range support, so there is no seeking.
+			</p>
+			<p>
+				Segmented formats fit the blob model well — with <abbr title="HTTP Live Streaming">HLS</abbr> or <abbr title="Dynamic Adaptive Streaming over HTTP">DASH</abbr>, each segment is a blob and the playlist is just another file, and seeking works again because seeking becomes fetching a different segment.
+				A single large video file does not fit at all.
+			</p>
+		</section>
+		<section>
+			<h1>Backup And Mirroring Are Separate Problems</h1>
+			<p>
+				A repository exports as a single <abbr title="Content Addressable aRchive">CAR</abbr> file containing every record, every tree node, and the signed commit.
+				<strong>Blobs are not in it.</strong> The specification lists including them as a possible future change.
+			</p>
+			<p>
+				So an export carries the complete file list and none of the files.
+				Mirroring means <code>listBlobs</code> followed by one <code>getBlob</code> per blob, and migrating to a new <abbr title="Personal Data Server">PDS</abbr> means copying them all across by hand.
+			</p>
+			<p>
+				“My repository is backed up” does not mean “my website is backed up”.
+				And the difference is easy to discover too late.
+			</p>
+		</section>
+		<section>
+			<h1>The Serving Service Is A Bottleneck</h1>
+			<p>
+				The honest version: the data is portable, verifiable and content-addressed; the serving is not.
+				Adding a required component in front of the <abbr title="Personal Data Server">PDS</abbr> gives back some of what owning a repository was supposed to buy.
+			</p>
+			<p>
+				But the mitigation is real.
+				And it is better than what ordinary hosting offers.
+				Because every byte is named by a hash of itself, <strong>serving services are interchangeable and their output is checkable</strong>.
+				Move to another one and the site is byte-identical. Suspect one of tampering and you can prove it, because the file list says what each path's bytes must hash to.
+			</p>
+			<p>
+				Ordinary hosting offers nothing to check against at all.
+			</p>
+		</section>
+		<section>
+			<h1>Abuse</h1>
+			<p>
+				A service that renders arbitrary user <abbr title="HyperText Markup Language">HTML</abbr> on per-site origins is a phishing and malware delivery system that happens to also host blogs.
+				This will be used. Planning for it is not optional.
+			</p>
+			<p>
+				<abbr title="AT-Protocol">ATProto</abbr> <strong>labelers</strong> — services that publish signed annotations on records, which each application decides for itself whether to act on — can label site records, and the serving service is the natural place to act on labels — which makes the serving service the natural place to censor, too.
+				Both of those sentences are true at once.
+				And a design that only prints the first one is not being straight with its reader.
+			</p>
+		</section>
+		<section>
+			<h1>Private Websites</h1>
+			<p>
+				<a href="../space/"><abbr title="AT-Protocol">ATProto</abbr> Spaces</a> — the proposed mechanism for data that is not public — does support blobs, through <code>com.atproto.space.getBlob</code> and <code>com.atproto.space.listBlobs</code>.
+				So a members-only website is buildable.
+			</p>
+			<p>
+				It is not a small change, though.
+				Read access in a space is all-or-nothing: there is no partial, per-record or per-collection read grant.
+				Space data is explicitly not for public redistribution — the space host “never hosts or distributes record data”.
+				And credentials are bound to a specific application and expire in minutes.
+			</p>
+			<p>
+				Which means a private serving service must authenticate <strong>every individual visitor</strong> and can cache nothing publicly.
+				Workable, considerably heavier, and a separate design.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>What You Get That Ordinary Hosting Does Not</h1>
+		<ul>
+			<li><p>The website moves with the <abbr title="Decentralized IDentifier">DID</abbr>. Change <abbr title="Personal Data Server">PDS</abbr>, keep the site, keep the <abbr title="Uniform Resource Locator">URL</abbr>. (Copy the blobs yourself — see above.)</p></li>
+			<li><p>Every release is a permanently citable snapshot. <code>at://did:plc:alice/community.lexicon.website.release/3m2b…</code> means the same bytes forever. “The site as it was on Tuesday” is an address.</p></li>
+			<li><p>Every byte is content-addressed, so integrity is checkable by anyone, against anything, without trusting the server.</p></li>
+			<li><p>Rollback is a three-hundred-byte write. And it works because the old bytes were never deleted.</p></li>
+			<li><p>Deduplication across versions is automatic and was not implemented by anybody.</p></li>
+			<li><p>Discovery already exists: <code>com.atproto.sync.listReposByCollection</code> enumerates every account in the network with a website, today, on a public relay.</p></li>
+			<li><p>The website's data lives in the same repository as everything else you publish. A page and a post are neighbours.</p></li>
+		</ul>
+	</section>
+	<section>
+		<h1>Open Questions</h1>
+		<ol>
+			<li>
+				<p>
+					<code>community.lexicon.website.*</code> has not been registered yet. It needs to be, before anybody writes code — the <abbr title="Namespaced IDentifier">NSID</abbr> is embedded in every record and there is no cheap migration later.
+				</p>
+			</li>
+			<li>
+				<p>
+					Sharding: should a serving service fetch every shard of a release, or should shards be partitioned so the right one is derivable from the path — by hash, or by declared path range? Fetch-everything is proposed here because shards are immutable and the cost is paid once. That stops being obviously right somewhere around a hundred thousand files.
+				</p>
+			</li>
+			<li>
+				<p>
+					Compression: a Brotli-compressed copy of a file has different bytes and therefore a different <abbr title="Content IDentifier">CID</abbr>, so it is a separate blob. Is it worth storing pre-compressed variants and a <code>contentEncoding</code> on the entry, or should compression be left entirely to the serving service?
+				</p>
+			</li>
+			<li>
+				<p>
+					<code>redirects</code> and <code>headers</code> are sketched above but not pinned down. Lexicon evolution rules allow adding optional fields later but never renaming or retyping them, so there is an argument for shipping only <code>index</code> and <code>notFound</code> first and letting real usage shape the rest.
+				</p>
+			</li>
+			<li>
+				<p>
+					Should a very small website be allowed to skip the indirection entirely and carry its file list directly on the site record? It would cost the rollback and retention properties, which is probably too high a price for saving one fetch.
+				</p>
+			</li>
+		</ol>
+	</section>
+	<section>
+		<h1>Summary</h1>
+		<p>
+			Two constraints shaped everything, and neither of them was negotiable.
+		</p>
+		<blockquote>
+			<p>
+				<strong>The firehose carries records and not blobs.</strong>
+				So the content goes in blobs — not to save disk, but because every byte in a record is broadcast to the entire network on every write.
+			</p>
+			<p>
+				<strong>A record key cannot contain a slash.</strong>
+				So the map from paths to bytes goes inside a record's value, as a list — which turns out to be the better answer anyway, because one list is one atomic deploy.
+			</p>
+		</blockquote>
+		<p>
+			From there the protocol does most of the rest by itself.
+			Blobs are refcounted, so keeping old release records is what keeps old versions alive, and retention is a number rather than a subsystem.
+			Blobs are content-addressed, so deduplication, incremental uploads, <code>ETag</code>s, subresource integrity, and tamper-evidence all arrive without anybody implementing them.
+			One small mutable record is the only moving part, so deploying and rolling back are the same three-hundred-byte write.
+		</p>
+		<p>
+			What you do not get is a web server. <abbr title="AT-Protocol">ATProto</abbr> deliberately will not be one, and a separate serving service is a required part of this design rather than a convenience bolted on afterwards.
+		</p>
+		<p>
+			What you also do not get is somebody else's storage for free. A website is much heavier than a timeline, and the person paying for the <abbr title="Personal Data Server">PDS</abbr> should be asked before they find out.
+		</p>
+		<p>
+			What you <em>do</em> get is a website that outlives its host, that can be verified by anyone, and that is addressed by an identifier its author actually owns.
+		</p>
+	</section>
+	<section>
+		<h1>See Also</h1>
+		<ul>
+			<li><a href="../record/">Record</a></li>
+			<li><a href="../lexicon/">Lexicon</a></li>
+			<li><a href="../nsid/">NSID</a></li>
+			<li><a href="../service/pds/">Personal Data Server (<abbr title="Personal Data Server">PDS</abbr>)</a></li>
+			<li><a href="../service/relay/">Relay (Service)</a></li>
+			<li><a href="../private-account/">Private Accounts</a></li>
+			<li><a href="../space/">Spaces</a></li>
+			<li><a href="../how-to/backup-pds/">Personal Data Server (<abbr title="Personal Data Server">PDS</abbr>) Backup</a></li>
+			<li><a href="../falsehoods-programmers-believe/">Falsehoods Programmers Believe About <abbr title="AT-Protocol">ATProto</abbr></a></li>
+		</ul>
+	</section>
+	<section>
+		<h1>Sources</h1>
+		<ul>
+			<li><a href="https://atproto.com/specs/blob">AT Protocol: Blobs</a> — the blob reference shape, the <code>raw</code> / <code>sha-256</code> <abbr title="Content IDentifier">CID</abbr> recipe, and the security guidance on serving blobs to browsers</li>
+			<li><a href="https://atproto.com/guides/blob-lifecycle">AT Protocol: Blob Lifecycle</a> — temporary storage, the garbage-collection grace period, and deletion of blobs along with their last referencing record</li>
+			<li><a href="https://atproto.com/specs/data-model">AT Protocol: Data Model</a> and <a href="https://atproto.com/specs/repository">Repository</a> — <abbr title="Concise Binary Object Representation">CBOR</abbr> encoding, <abbr title="Content IDentifier">CID</abbr> formats, repository paths, and what a <abbr title="Content Addressable aRchive">CAR</abbr> export does and does not contain</li>
+			<li><a href="https://atproto.com/specs/record-key">AT Protocol: Record Key</a> — the character set that makes paths-as-record-keys impossible</li>
+			<li><a href="https://atproto.com/specs/sync">AT Protocol: Sync</a> — firehose event shapes, the deprecated and always-empty <code>blobs</code> field, and the 2,000,000-byte and 200-operation commit limits</li>
+			<li><a href="https://atproto.com/guides/data-validation">AT Protocol: Data Validation</a> — the recommended 1 <abbr title="mebibyte">MiB</abbr> record size that sets the files-per-release ceiling</li>
+			<li><a href="https://atproto.com/specs/lexicon">AT Protocol: Lexicon</a> — the <code>blob</code> field's <code>accept</code> and <code>maxSize</code>, <code>knownValues</code> versus <code>enum</code>, and the schema evolution rules</li>
+			<li><a href="https://atproto.com/specs/permission">AT Protocol: Permissions</a> — the <abbr title="Open Authorization">OAuth</abbr> scopes a deploy tool needs, including why <code>blob</code> requires an explicit <code>accept</code> list</li>
+			<li><a href="https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md">Bluesky Proposal 0016: Atproto Spaces</a> — <code>com.atproto.space.getBlob</code>, <code>listBlobs</code>, and the all-or-nothing read grant that shapes private websites</li>
+			<li><a href="https://standard.site/docs/verification/">standard.site: Verification</a> — the <code>/.well-known/</code> AT-URI convention this design copies for domain binding</li>
+			<li><a href="https://danielmangum.com/posts/this-website-is-hosted-on-bluesky/">This Website is Hosted on Bluesky</a> — the 2024 single-blob experiment, including the <code>InvalidMimeType</code> rejection that shows a <abbr title="Personal Data Server">PDS</abbr> enforces its own view of a blob's type</li>
+			<li><a href="https://geesawra.industries/3lyilpgnku22n">Hosting a website on your ATProto PDS</a> and <a href="https://github.com/geesawra/atpage">atpage</a> — a multi-file approach with a directory-walking publisher and a WebAssembly service worker as the serving layer</li>
+			<li><a href="https://github.com/ziodotsh/atfile">ATFile</a> — arbitrary files in a <abbr title="Personal Data Server">PDS</abbr>; the source of the <code>accept: "*/*"</code> precedent, the separate file-metadata-versus-blob-metadata split, and the observation that blob size limits cannot be detected</li>
+			<li><a href="https://github.com/bluesky-social/atproto/issues/3392">Add restrictions on blobstore consumption</a> — the open request for per-account total storage quotas</li>
+			<li><a href="https://atproto.com/blog/pds-customization-and-metrics">Make the PDS Your Own</a> — <code>PDS_BLOB_UPLOAD_LIMIT</code> and the 300 <abbr title="megabyte">MB</abbr> default</li>
+			<li>Live measurements against <code>bsky.social</code>, <code>porcini.us-east.host.bsky.network</code>, <code>cdn.bsky.app</code> and <code>relay1.us-west.bsky.network</code>, 2026-12-10 — the response headers, the absent <code>Range</code> support, and the <code>listReposByCollection</code> result quoted above</li>
+		</ul>
+	</section>
 	<footer>
 		<include src="/open-social-web/author.html"></include>
 		<include src="../license.html"></include>
