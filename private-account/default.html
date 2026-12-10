@@ -425,6 +425,15 @@ toPublicCandidate( at:space/D/T/K/A/C/R )  =  at://A/C/R      only if D == A
 			</pre>
 		</figure>
 		<p>
+			I.e., the data for the public <abbr title="Uniform Resource Identifier">URI</abbr> is contained in the private <abbr title="Uniform Resource Identifier">URI</abbr>.
+			<mark>and we can make use of that!</mark>
+		</p>
+		<figure>
+                                                                        the public URI inside the private URI
+                                                                    ↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓ 
+at:space/did:plc:alice/community.lexicon.priv.account/3lk2abcde7f2x/<mark>did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f</mark>
+		</figure>
+		<p>
 			The second one has a precondition, and it matters.
 			If the <strong>space authority</strong> is <em>not</em> the author, then the record was written into somebody else's <strong>space</strong> and was never public.
 			Projecting it to a public <abbr title="Uniform Resource Identifier">URI</abbr> would be a category error.
