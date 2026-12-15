@@ -428,7 +428,7 @@ $ go run .
 			<dd>
 				<p>
 					asks the <strong>relay</strong> to start following a host.
-					(See “Getting a PDS Into a Relay”, below.)
+					(See: <a href="../../how-to/get-pds-into-relay/">How-To Get a <abbr title="Personal Data Server">PDS</abbr> Into a Relay</a>.)
 				</p>
 			</dd>
 		</dl>
@@ -469,8 +469,9 @@ location: https://blacksky.app/xrpc/com.atproto.sync.getRepo?did=did:plc:scewmn2
 	<section>
 		<h1>Getting a PDS Into a Relay</h1>
 		<p>
-			How does a <strong>relay</strong> find out about a new <strong><abbr title="Personal Data Server">PDS</abbr></strong>?
-			The <strong><abbr title="Personal Data Server">PDS</abbr></strong> tells it — by calling <code>com.atproto.sync.requestCrawl</code> on the <strong>relay</strong>, with its own hostname:
+			A <strong>relay</strong> does <em>not</em> go looking for <strong><abbr title="Personal Data Server">PDS</abbr>es</strong>.
+			There is no scanning, and no discovery protocol.
+			A <strong>relay</strong> only knows about the hosts it has been <em>told</em> about — usually because the <strong><abbr title="Personal Data Server">PDS</abbr></strong> itself called <code>com.atproto.sync.requestCrawl</code> on it:
 		</p>
 		<figure>
 			<pre>
@@ -481,15 +482,7 @@ Content-Type: application/json
 			</pre>
 		</figure>
 		<p>
-			The lexicon for <code>requestCrawl</code> describes it as:
-		</p>
-		<blockquote>
-			<p>
-				Request a service to persistently crawl hosted repos. Expected use is new PDS instances declaring their existence to Relays. Does not require auth.
-			</p>
-		</blockquote>
-		<p>
-			The <strong>relay</strong> may refuse — for example, with a <code>HostBanned</code> error.
+			(For the whole story — including the 2 <em>other</em> ways a <strong>relay</strong> gets told, why it does not backfill, and why a <strong><abbr title="Personal Data Server">PDS</abbr></strong> keeps re-sending this every 20 minutes — see: <a href="../../how-to/get-pds-into-relay/">How-To Get a <abbr title="Personal Data Server">PDS</abbr> Into a Relay</a>.)
 		</p>
 	</section>
 	<section>

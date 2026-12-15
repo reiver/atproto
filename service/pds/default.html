@@ -394,8 +394,12 @@
 		</blockquote>
 		<p>
 			<strong><a href="../relay/">Relays</a></strong> subscribe to many <strong><abbr title="Personal Data Server">PDS</abbr></strong> firehoses, and combine them into one.
-			A <strong><abbr title="Personal Data Server">PDS</abbr></strong> asks relays to subscribe to it by calling <code>com.atproto.sync.requestCrawl</code> on them.
-			(In Bluesky's <strong><abbr title="Personal Data Server">PDS</abbr></strong> software, the <code>PDS_CRAWLERS</code> setting lists which relays to ask; the default is <code>https://bsky.network</code>.)
+			But, a <strong>relay</strong> does not go looking — a <strong><abbr title="Personal Data Server">PDS</abbr></strong> has to ask it, by calling <code>com.atproto.sync.requestCrawl</code> on it.
+			(In Bluesky's <strong><abbr title="Personal Data Server">PDS</abbr></strong> software, the <code>PDS_CRAWLERS</code> setting lists which relays to ask; Bluesky's installer sets it to <code>https://bsky.network</code>.
+			Note that the <em>software</em>'s own default is an empty list — so a <strong><abbr title="Personal Data Server">PDS</abbr></strong> that never sets it tells nobody.)
+		</p>
+		<p>
+			(See: <a href="../../how-to/get-pds-into-relay/">How-To Get a <abbr title="Personal Data Server">PDS</abbr> Into a Relay</a>.)
 		</p>
 		<figure>
 			<pre>
@@ -701,6 +705,7 @@ atproto-proxy: did:web:api.bsky.app#bsky_appview
 		<p>
 			Note that a few <code>com.atproto.sync.*</code> end-points are for <strong>relays</strong>, not <strong><abbr title="Personal Data Server">PDS</abbr>es</strong> — for example, <code>requestCrawl</code>, <code>listHosts</code>, and <code>getHostStatus</code>.
 			A <strong><abbr title="Personal Data Server">PDS</abbr></strong> <em>calls</em> <code>requestCrawl</code>; it does not implement it.
+			(See: <a href="../../how-to/get-pds-into-relay/">How-To Get a <abbr title="Personal Data Server">PDS</abbr> Into a Relay</a>.)
 		</p>
 	</section>
 	<section>

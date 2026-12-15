@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" vocab="https://schema.org/" typeof="TechArticle" class="article">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="/text-readability/readmode.css" />
+<title>How-To Get an ATProto PDS Into a Relay: A Developers' Guide</title>
+<meta name="author" content="Charles Iliya Krempeaux" />
+<meta name="category" content="atomsphere" />
+<meta name="category" content="atproto" />
+<meta name="category" content="bgs" />
+<meta name="category" content="big graph service" />
+<meta name="category" content="crawl" />
+<meta name="category" content="firehose" />
+<meta name="category" content="how-to" />
+<meta name="category" content="open social web" />
+<meta name="category" content="pds" />
+<meta name="category" content="personal data server" />
+<meta name="category" content="relay" />
+<meta name="category" content="requestCrawl" />
+<meta name="category" content="social web" />
+<meta name="category" content="subscribeRepos" />
+<meta name="category" content="sync" />
+</head>
+<body>
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+	<ol>
+		<li><a href="/">Home</a></li>
+		<li><a href="../../">AT-Protocol (<abbr title="AT-Protocol">ATProto</abbr>)</a></li>
+		<li><a href="../">How-To</a></li>
+		<li><a href="./" aria-current="page">Get a <abbr title="Personal Data Server">PDS</abbr> Into a Relay</a></li>
+	</ol>
+</nav>
+
+<main>
+<article>
+	<header>
+		<hgroup>
+			<h1 property="headline">How-To Get a <abbr title="Personal Data Server">PDS</abbr> (personal data server) Into a Relay</h1>
+			<p>
+				<code>com.atproto.sync.requestCrawl</code>
+				<code>{"hostname": …}</code>
+				<code>PDS_CRAWLERS</code>
+			</p>
+		</hgroup>
+		<p>
+			by <a href="https://reiver.link/">Charles Iliya Krempeaux</a>
+		</p>
+	</header>
+	<p>
+		You have set up an <strong>AT-Protocol</strong> (<strong><abbr title="AT-Protocol">ATProto</abbr></strong>) <strong><a href="../../service/pds/">Personal Data Server</a></strong> (<strong><abbr title="Personal Data Server">PDS</abbr></strong>).
+		It is running.
+		It has accounts on it.
+		It has a <strong>firehose</strong>.
+	</p>
+	<p>
+		And — nothing happens.
+		No <strong><a href="../../service/relay/">relay</a></strong> is listening to it.
+		No <strong><a href="../../service/appview/">AppView</a></strong> sees its posts.
+	</p>
+	<p>
+		<mark>This is because an <strong><abbr title="AT-Protocol">ATProto</abbr></strong> <strong>relay</strong> does <em>not</em> go looking for <strong><abbr title="Personal Data Server">PDS</abbr>es</strong>.
+		There is no scanning.
+		There is no discovery protocol.
+		A <strong>relay</strong> only knows about the hosts it has been <em>told</em> about.</mark>
+	</p>
+	<p>
+		This article goes over how a <strong>relay</strong> gets told — and, mostly, about the <strong>XRPC</strong> API end-point that does the telling:
+	</p>
+	<pre><code>
+com.atproto.sync.requestCrawl
+	</code></pre>
+	<p>
+		Which, in effect, says:
+	</p>
+	<figure>
+		<pre>
+“Hello. I am pds.example.com. Please subscribe to my firehose.”
+		</pre>
+	</figure>
+	<section>
+		<h1>Three Ways a Relay Gets Told</h1>
+		<p>
+			“A <strong>relay</strong> has to be told” sounds like it means “<em>you</em> have to tell it”.
+			It does not.
+			At the time of writing there are <em>3</em> ways a <strong>relay</strong> finds out about a <strong><abbr title="Personal Data Server">PDS</abbr></strong>:
+		</p>
+		<figure>
+			<pre>
+1.  the host announces itself
+
+    ┌─────┐  “crawl me”   ┌───────┐
+    │ PDS │ ────────────► │ relay │
+    └─────┘ requestCrawl  └───────┘
+
+2.  the relay's operator adds it by hand
+
+    ┌──────────┐  “crawl this”  ┌───────┐
+    │ operator │ ─────────────► │ relay │
+    └──────────┘    admin API   └───────┘
+
+3.  the relay copies another relay's list
+
+    ┌───────┐  “who do you know?”  ┌─────────┐
+    │ relay │ ───────────────────► │ relay B │
+    └───────┘       listHosts      └─────────┘
+			</pre>
+		</figure>
+		<dl>
+			<dt>1. the host announces itself</dt>
+			<dd>
+				<p>
+					The <strong><abbr title="Personal Data Server">PDS</abbr></strong> calls <code>com.atproto.sync.requestCrawl</code> on the <strong>relay</strong>.
+					This is what the rest of this article is about.
+				</p>
+			</dd>
+
+			<dt>2. the relay's operator adds it by hand</dt>
+			<dd>
+				<p>
+					Every <strong>relay</strong> implementation has some administrative way to add a host.
+					In Bluesky's <code>indigo</code> <strong>relay</strong>, that is an off-protocol <code>POST /admin/pds/requestCrawl</code>, or the <code>goat relay admin host add</code> command.
+				</p>
+			</dd>
+
+			<dt>3. the relay copies another relay's list</dt>
+			<dd>
+				<p>
+					A <strong>relay</strong> publishes the hosts it follows, at <code>com.atproto.sync.listHosts</code>.
+					So, a <strong>relay</strong> can read <em>another</em> <strong>relay</strong>'s list, and subscribe to everything on it.
+				</p>
+			</dd>
+		</dl>
+		<p>
+			That third one matters more than it looks.
+			<mark>It is why your <strong><abbr title="Personal Data Server">PDS</abbr></strong> will eventually show up on <strong>relays</strong> you never contacted.</mark>
+		</p>
+		<p>
+			How much it matters depends on the <strong>relay</strong>:
+		</p>
+		<ul>
+			<li>
+				Bluesky's <code>indigo</code> <strong>relay</strong> treats it as a <em>bootstrap</em> step.
+				It ships a <code>relay pull-hosts</code> command — “initializes or updates host list from an existing relay (public API)” — which you run once, before starting the daemon, pointed at (by default) <code>https://bsky.network</code>.
+			</li>
+			<li>
+				The Blacksky team's <code>rsky-relay</code> treats it as the <em>main</em> way.
+				It re-reads its upstream <strong>relays</strong>' host lists every 5 minutes, forever.
+				At the time of writing its default upstreams are <code>relay1.us-west.bsky.network</code>, <code>relay1.us-east.bsky.network</code>, and <code>bsky.network</code>.
+				Every active host it sees goes onto the <em>same</em> internal queue that an incoming <code>requestCrawl</code> goes onto — a discovered host and a self-announced host are not distinguished.
+			</li>
+		</ul>
+		<p>
+			So, calling <code>requestCrawl</code> on one well-connected <strong>relay</strong> does a lot of work for you.
+			But, it is still a <em>manual</em> network.
+			If nobody ever tells any <strong>relay</strong>, nobody ever finds out.
+		</p>
+	</section>
+	<section>
+		<h1>The End-Point</h1>
+		<p>
+			<code>com.atproto.sync.requestCrawl</code> is an <strong>XRPC</strong> <em>procedure</em> — so, an <abbr title="HyperText Transfer Protocol">HTTP</abbr> <code>POST</code> with a <abbr title="JavaScript Object Notation">JSON</abbr> body:
+		</p>
+		<figure>
+			<pre>
+POST https://bsky.network/xrpc/com.atproto.sync.requestCrawl
+Content-Type: application/json
+
+{"hostname": "pds.example.com"}
+			</pre>
+		</figure>
+		<p>
+			There is exactly one field.
+			The <strong>Lexicon</strong> describes the end-point as:
+		</p>
+		<blockquote>
+			<p>
+				Request a service to persistently crawl hosted repos. Expected use is new PDS instances declaring their existence to Relays. Does not require auth.
+			</p>
+		</blockquote>
+		<p>
+			And the <code>hostname</code> field as:
+		</p>
+		<blockquote>
+			<p>
+				Hostname of the current service (eg, PDS) that is requesting to be crawled.
+			</p>
+		</blockquote>
+		<p>
+			A successful call returns <code>200</code>, with an empty body.
+			There is nothing to read.
+		</p>
+		<p>
+			Note that the <strong>Lexicon</strong> declares exactly one error — <code>HostBanned</code>.
+			In practice, you will probably never see it.
+			(See “What the Relay Does With It”, below, for the errors <code>indigo</code> actually sends.)
+		</p>
+		<section>
+			<h1>Why It Is Called “Crawl”</h1>
+			<p>
+				“Crawl” is a misleading word here.
+				Nothing crawls.
+				The <strong>relay</strong> opens <em>one</em> WebSocket to your <code>com.atproto.sync.subscribeRepos</code> end-point, and leaves it open.
+				That is the whole thing.
+			</p>
+			<p>
+				The word is a fossil.
+				<strong>Relays</strong> used to be called <strong>Big Graph Servers</strong> (<strong><abbr title="Big Graph Server">BGS</abbr></strong>).
+				The <code>indigo</code> <strong>relay</strong>'s own README still opens with:
+			</p>
+			<blockquote>
+				<p>
+					NOTE: "relays" used to be called "Big Graph Servers", or "BGS", or "bigsky". Many variables and packages still reference "bgs"
+				</p>
+			</blockquote>
+			<p>
+				Back then, the mental model was closer to a web crawler — go out, fetch everything, index it.
+				The name survived the design.
+			</p>
+			<p>
+				So, read <code>requestCrawl</code> as “subscribe to me”, not as “index me”.
+			</p>
+		</section>
+		<section>
+			<h1>No Authentication</h1>
+			<p>
+				The <strong>Lexicon</strong> says “Does not require auth.”
+				It means it.
+				There is no token, no signature, and no challenge.
+			</p>
+			<p>
+				<mark>Which means: <em>anyone</em> can announce <em>any</em> host to <em>any</em> <strong>relay</strong>.
+				A <strong>relay</strong> does not check that you <em>are</em> the host you named.
+				It only checks that the host <em>exists</em>.</mark>
+			</p>
+			<p>
+				This is less alarming than it first sounds.
+				A <strong>firehose</strong> is public data that the <strong><abbr title="Personal Data Server">PDS</abbr></strong> is already broadcasting to anyone who asks.
+				The worst case is an unsolicited subscription.
+				And, before subscribing, the <strong>relay</strong> checks that the host is a real, reachable, publicly-addressable <strong><abbr title="AT-Protocol">ATProto</abbr></strong> server — so you cannot point a <strong>relay</strong> at something that is not one.
+			</p>
+			<p>
+				But, there is a useful consequence:
+			</p>
+			<p>
+				<strong>You can do this for somebody else.</strong>
+				If a <strong><abbr title="Personal Data Server">PDS</abbr></strong> runs software that never implements <code>requestCrawl</code> — or its operator never configured which <strong>relays</strong> to tell — then <em>you</em> can get it onto a <strong>relay</strong> for it.
+			</p>
+			<p>
+				(Every “after” example in this article was produced exactly that way.
+				I announced other people's <strong><abbr title="Personal Data Server">PDS</abbr>es</strong> to a <strong>relay</strong> running on my own laptop.
+				I do not run any of them.
+				The <strong>relay</strong> did not care.)
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>What the Relay Does With It</h1>
+		<p>
+			Since the end-point has no authentication, a <strong>relay</strong> has to be careful.
+			Bluesky's <code>indigo</code> <strong>relay</strong> runs these checks, in this order:
+		</p>
+		<ol>
+			<li>Is public <code>requestCrawl</code> enabled on this <strong>relay</strong> at all?</li>
+			<li>Is the <code>hostname</code> well-formed?</li>
+			<li>If it is a non-<abbr title="Secure Sockets Layer">SSL</abbr> host, does this <strong>relay</strong> allow those?</li>
+			<li>Is it <code>localhost</code>? (Only an administrator may say so.)</li>
+			<li>Is the domain banned?</li>
+			<li><strong>Is the host actually an <abbr title="AT-Protocol">ATProto</abbr> server?</strong></li>
+			<li>Is this <strong>relay</strong> over its “new hosts per day” limit?</li>
+		</ol>
+		<p>
+			Step 6 is the interesting one.
+			The <strong>relay</strong> makes an <abbr title="HyperText Transfer Protocol">HTTP</abbr> request <em>back</em> to the hostname you gave it, asking for <code>com.atproto.server.describeServer</code> — with a 5 second timeout, and with protections that refuse private, reserved, and loopback addresses, and refuse any port other than 80 and 443.
+		</p>
+		<figure>
+			<pre>
+┌───────┐  1. requestCrawl {"hostname": "pds.example.com"}  ┌─────┐
+│ relay │ ◄────────────────────────────────────────────────  │ PDS │
+│       │                                                    │     │
+│       │  2. describeServer — “are you real?”                │     │
+│       │  ─────────────────────────────────────────────────► │     │
+│       │                                                    │     │
+│       │  3. subscribeRepos (WebSocket, held open)           │     │
+│       │  ─────────────────────────────────────────────────► │     │
+└───────┘                                                    └─────┘
+			</pre>
+		</figure>
+		<p>
+			Here is what each failure actually looks like.
+			(These were run against a stock <code>indigo</code> <strong>relay</strong>, built from source and run on <code>localhost</code>.)
+		</p>
+		<p>
+			An empty or malformed hostname:
+		</p>
+		<figure>
+			<pre>
+$ curl -X POST 'http://localhost:2470/xrpc/com.atproto.sync.requestCrawl' \
+       -H 'Content-Type: application/json' -d '{"hostname":""}'
+{"error":"BadRequest","message":"hostname field empty or invalid: "}
+			</pre>
+		</figure>
+		<p>
+			An <abbr title="Internet Protocol">IP</abbr> address, rather than a name:
+		</p>
+		<figure>
+			<pre>
+$ curl … -d '{"hostname":"1.2.3.4"}'
+{"error":"BadRequest","message":"hostname field empty or invalid: 1.2.3.4"}
+			</pre>
+		</figure>
+		<p>
+			A port number on a public name:
+		</p>
+		<figure>
+			<pre>
+$ curl … -d '{"hostname":"pds.example.com:8080"}'
+{"error":"BadRequest","message":"hostname field empty or invalid: pds.example.com:8080"}
+			</pre>
+		</figure>
+		<p>
+			<code>localhost</code>, through the public end-point:
+		</p>
+		<figure>
+			<pre>
+$ curl … -d '{"hostname":"localhost:8080"}'
+{"error":"BadRequest","message":"can not configure localhost via public endpoint"}
+			</pre>
+		</figure>
+		<p>
+			A real, reachable host that is <em>not</em> an <strong><abbr title="AT-Protocol">ATProto</abbr></strong> server:
+		</p>
+		<figure>
+			<pre>
+$ curl … -d '{"hostname":"example.com"}'
+{"error":"HostNotFound","message":"host server unreachable: server is not a PDS: API request failed (HTTP 404)"}
+			</pre>
+		</figure>
+		<p>
+			A banned domain:
+		</p>
+		<figure>
+			<pre>
+$ curl … -d '{"hostname":"pds.example.net"}'
+{"error":"DomainBan","message":"host domain is banned"}
+			</pre>
+		</figure>
+		<p>
+			And a <strong>relay</strong> that has switched public <code>requestCrawl</code> off:
+		</p>
+		<figure>
+			<pre>
+$ curl … -d '{"hostname":"pds.example.com"}'
+{"error":"Forbidden","message":"public requestCrawl not allowed on this relay"}
+			</pre>
+		</figure>
+		<p>
+			Notice that <em>none</em> of these is the <code>HostBanned</code> error that the <strong>Lexicon</strong> declares.
+			The error names <code>indigo</code> actually sends are <code>BadRequest</code>, <code>HostNotFound</code>, <code>DomainBan</code>, and <code>Forbidden</code>.
+			So, do not write code that only handles <code>HostBanned</code>.
+		</p>
+		<section>
+			<h1>The Hostname Is Normalized</h1>
+			<p>
+				The field is called <code>hostname</code>, but a <abbr title="Uniform Resource Locator">URL</abbr> is accepted too.
+				The scheme is stripped, and the name is lower-cased:
+			</p>
+			<figure>
+				<pre>
+"https://BLACKSKY.app"  →  "blacksky.app"
+				</pre>
+			</figure>
+			<p>
+				An <code>https://</code> or <code>wss://</code> prefix means <abbr title="Secure Sockets Layer">SSL</abbr>.
+				An <code>http://</code> or <code>ws://</code> prefix means <em>no</em> <abbr title="Secure Sockets Layer">SSL</abbr> — which most <strong>relays</strong> refuse.
+				Anything else is rejected.
+			</p>
+			<p>
+				So, announcing the same host twice — once as a bare name, once as a <abbr title="Uniform Resource Locator">URL</abbr> — does not create two subscriptions.
+			</p>
+		</section>
+		<section>
+			<h1>What a New Host Gets</h1>
+			<p>
+				A host that gets in this way is not trusted.
+				At the time of writing, a brand new host added to a stock <code>indigo</code> <strong>relay</strong> through the public end-point gets:
+			</p>
+			<figure>
+				<table>
+					<thead>
+						<tr>
+							<th>Limit</th>
+							<th>Default</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td>accounts</td>
+							<td>100</td>
+						</tr>
+						<tr>
+							<td>events per second</td>
+							<td>50</td>
+						</tr>
+						<tr>
+							<td>events per hour</td>
+							<td>2,600</td>
+						</tr>
+						<tr>
+							<td>events per day</td>
+							<td>21,000</td>
+						</tr>
+					</tbody>
+				</table>
+			</figure>
+			<p>
+				A <strong>relay</strong> can mark some domains as <em>trusted</em>, and give them much larger quotas.
+				(On Bluesky's <strong>relay</strong>, the trusted pattern is <code>*.host.bsky.network</code> — their own <strong><abbr title="Personal Data Server">PDS</abbr>es</strong> — with a limit of 10,000,000 accounts.)
+			</p>
+			<p>
+				There is also a limit on how many <em>new</em> hosts a <strong>relay</strong> will accept per day.
+				The <code>indigo</code> default is 50.
+			</p>
+			<p>
+				So: if you are running a <strong><abbr title="Personal Data Server">PDS</abbr></strong> that expects to grow past 100 accounts, getting in is only the first step.
+				You will also need to talk to the <strong>relay</strong>'s operator about your quota.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>It Does Not Backfill</h1>
+		<p>
+			This surprises people.
+			<mark><code>requestCrawl</code> gets you a subscription starting <em>now</em>.
+			It does not fetch your history.</mark>
+		</p>
+		<p>
+			The <code>indigo</code> <strong>relay</strong>'s notes say it plainly:
+		</p>
+		<blockquote>
+			<p>
+				for a new host (no known previous sequence number), the relay will connect at "current" firehose offset, not "oldest" offset and backfill
+			</p>
+		</blockquote>
+		<p>
+			You can see this in the <strong>relay</strong>'s own answer.
+			Here is a quiet <strong><abbr title="Personal Data Server">PDS</abbr></strong>, moments after being announced:
+		</p>
+		<figure>
+			<pre>
+$ curl 'http://localhost:2470/xrpc/com.atproto.sync.getHostStatus?hostname=pds.robocracy.org'
+{"accountCount":0,"hostname":"pds.robocracy.org","seq":-1,"status":"active"}
+			</pre>
+		</figure>
+		<p>
+			<code>"status":"active"</code> — the <strong>relay</strong> is subscribed, and the WebSocket is open.
+			<code>"seq":-1</code> and <code>"accountCount":0</code> — it has not seen a single event.
+		</p>
+		<p>
+			That <strong><abbr title="Personal Data Server">PDS</abbr></strong> has accounts, and those accounts have posts.
+			The <strong>relay</strong> will never learn about any of it, until one of them does something new.
+		</p>
+		<p>
+			Compare that with a busy <strong><abbr title="Personal Data Server">PDS</abbr></strong>, a minute after being announced:
+		</p>
+		<figure>
+			<pre>
+$ curl 'http://localhost:2470/xrpc/com.atproto.sync.getHostStatus?hostname=blacksky.app'
+{"accountCount":77,"hostname":"blacksky.app","seq":72946959,"status":"active"}
+			</pre>
+		</figure>
+		<p>
+			Note what <code>accountCount</code> means.
+			It is <em>not</em> how many accounts that <strong><abbr title="Personal Data Server">PDS</abbr></strong> has.
+			It is how many accounts this <strong>relay</strong> has seen an event from.
+			It was 10 a few seconds earlier, and 22 a few seconds after that.
+			It climbs as people do things.
+		</p>
+		<p>
+			Also note that <code>com.atproto.sync.listHosts</code> leaves out hosts it has seen nothing from.
+			<code>pds.robocracy.org</code> above was subscribed, active, and <em>absent</em> from <code>listHosts</code>.
+			So, do not use <code>listHosts</code> to test whether a <strong>relay</strong> knows about a host.
+			Use <code>getHostStatus</code>.
+		</p>
+	</section>
+	<section>
+		<h1>It Is Not a One-Time Hello</h1>
+		<p>
+			The <strong>Lexicon</strong> says “new PDS instances declaring their existence”, which makes <code>requestCrawl</code> sound like something you do once, at the beginning.
+		</p>
+		<p>
+			That is not how a real <strong><abbr title="Personal Data Server">PDS</abbr></strong> uses it.
+		</p>
+		<p>
+			In Bluesky's <strong><abbr title="Personal Data Server">PDS</abbr></strong> software, <em>every</em> event that goes onto the <strong>firehose</strong> — every commit, every identity change, every account change — calls a function named <code>notifyOfUpdate()</code>.
+			That function sends <code>requestCrawl</code> to every configured <strong>relay</strong> — but at most once every <em>20 minutes</em>.
+		</p>
+		<figure>
+			<pre>
+event → notifyOfUpdate() → has it been 20 minutes? ──no──► (do nothing)
+                                     │
+                                    yes
+                                     │
+                                     ▼
+                      POST requestCrawl to every relay
+			</pre>
+		</figure>
+		<p>
+			So, a busy <strong><abbr title="Personal Data Server">PDS</abbr></strong> pings every <strong>relay</strong> it knows, every 20 minutes, forever.
+			A <strong><abbr title="Personal Data Server">PDS</abbr></strong> with no activity sends nothing at all.
+		</p>
+		<p>
+			It is a heartbeat, tied to activity.
+			And it has a second job: <em>“I am awake — reconnect to me if you dropped my connection.”</em>
+		</p>
+		<p>
+			That second job used to belong to a different end-point.
+			<code>com.atproto.sync.notifyOfUpdate</code> is still in the <strong>Lexicons</strong>, and still describes itself as:
+		</p>
+		<blockquote>
+			<p>
+				Notify a crawling service of a recent update, and that crawling should resume. Intended use is after a gap between repo stream events caused the crawling service to disconnect. Does not require auth; implemented by Relay. DEPRECATED: just use com.atproto.sync.requestCrawl
+			</p>
+		</blockquote>
+		<p>
+			The two were merged.
+			<code>requestCrawl</code> now means both “start following me” and “start following me <em>again</em>”.
+			Sending it for a host that is already subscribed returns <code>200</code>, and does nothing.
+		</p>
+		<p>
+			This matters if you are writing your own <strong><abbr title="Personal Data Server">PDS</abbr></strong>.
+			A <strong>relay</strong> may drop an idle connection.
+			If your <strong><abbr title="Personal Data Server">PDS</abbr></strong> only ever announces itself once, at start-up, it can go silently un-followed — and never notice.
+			Re-send on activity, with a rate-limit.
+			20 minutes is the number Bluesky's <strong><abbr title="Personal Data Server">PDS</abbr></strong> uses.
+		</p>
+	</section>
+	<section>
+		<h1>Telling Your PDS Which Relays to Ask</h1>
+		<p>
+			A <strong><abbr title="Personal Data Server">PDS</abbr></strong> does not work out which <strong>relays</strong> to announce itself to.
+			You tell it.
+		</p>
+		<p>
+			In Bluesky's <strong><abbr title="Personal Data Server">PDS</abbr></strong> software, this is the <code>PDS_CRAWLERS</code> environment variable — a comma-separated list:
+		</p>
+		<pre><code>
+PDS_CRAWLERS="https://bsky.network"
+		</code></pre>
+		<p>
+			Or, to tell more than one:
+		</p>
+		<pre><code>
+PDS_CRAWLERS="https://bsky.network,https://atproto.africa"
+		</code></pre>
+		<p>
+			There is a trap here.
+			<mark>In the code, the default for <code>PDS_CRAWLERS</code> is an <em>empty</em> list.</mark>
+			The familiar <code>https://bsky.network</code> value comes from Bluesky's <code>installer.sh</code> — not from the software.
+		</p>
+		<p>
+			So, if you installed your <strong><abbr title="Personal Data Server">PDS</abbr></strong> with the official installer, you are fine.
+			But if you built your own deployment — your own <code>compose.yaml</code>, your own Kubernetes manifest, your own <strong><abbr title="Personal Data Server">PDS</abbr></strong> implementation — and you never set <code>PDS_CRAWLERS</code>, then your <strong><abbr title="Personal Data Server">PDS</abbr></strong> is telling <em>nobody</em>.
+		</p>
+		<p>
+			It will run perfectly.
+			It will serve its accounts.
+			Its <strong>firehose</strong> will work.
+			And nothing on the network will ever hear it.
+		</p>
+	</section>
+	<section>
+		<h1>Example Code</h1>
+		<p>
+			Here is an example in the Go programming-language.
+			It takes a <strong>relay</strong> and a hostname, asks the <strong>relay</strong> what it knows about that host, sends <code>requestCrawl</code>, and then polls until the <strong>relay</strong> admits it knows.
+		</p>
+		<p>
+			It uses only the standard library.
+		</p>
+		<figure>
+			<pre><code>
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"time"
+)
+
+// xrpcError is the shape of an XRPC error response.
+type xrpcError struct {
+	Error   string `json:"error"`
+	Message string `json:"message"`
+}
+
+func (receiver xrpcError) String() string {
+	return receiver.Error + ": " + receiver.Message
+}
+
+// hostStatus is the com.atproto.sync.getHostStatus response.
+type hostStatus struct {
+	Hostname     string `json:"hostname"`
+	Seq          int64  `json:"seq"`
+	AccountCount int64  `json:"accountCount"`
+	Status       string `json:"status"`
+}
+
+// errHostNotFound means the relay does not know about the host (yet).
+var errHostNotFound = errors.New("host not found")
+
+// decodeError reads an XRPC error out of an HTTP response body.
+func decodeError(response *http.Response) error {
+	var apiError xrpcError
+
+	body, err := io.ReadAll(io.LimitReader(response.Body, 64*1024))
+	if nil != err {
+		return fmt.Errorf("HTTP status %d", response.StatusCode)
+	}
+
+	err = json.Unmarshal(body, &amp;apiError)
+	if nil != err || "" == apiError.Error {
+		return fmt.Errorf("HTTP status %d", response.StatusCode)
+	}
+
+	if "HostNotFound" == apiError.Error &amp;&amp; http.StatusNotFound == response.StatusCode {
+		return errHostNotFound
+	}
+	return errors.New(apiError.String())
+}
+
+// requestCrawl asks a relay to start following a host.
+func requestCrawl(ctx context.Context, relay string, hostname string) error {
+	payload, err := json.Marshal(map[string]string{"hostname": hostname})
+	if nil != err {
+		return err
+	}
+
+	url := relay + "/xrpc/com.atproto.sync.requestCrawl"
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
+	if nil != err {
+		return err
+	}
+	request.Header.Set("Content-Type", "application/json")
+
+	response, err := http.DefaultClient.Do(request)
+	if nil != err {
+		return err
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode &lt; 200 || 299 &lt; response.StatusCode {
+		return decodeError(response)
+	}
+	return nil
+}
+
+// getHostStatus asks a relay what it knows about a host.
+func getHostStatus(ctx context.Context, relay string, hostname string) (hostStatus, error) {
+	var status hostStatus
+
+	url := relay + "/xrpc/com.atproto.sync.getHostStatus?hostname=" + hostname
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if nil != err {
+		return status, err
+	}
+
+	response, err := http.DefaultClient.Do(request)
+	if nil != err {
+		return status, err
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode &lt; 200 || 299 &lt; response.StatusCode {
+		return status, decodeError(response)
+	}
+
+	err = json.NewDecoder(io.LimitReader(response.Body, 64*1024)).Decode(&amp;status)
+	if nil != err {
+		return status, err
+	}
+	return status, nil
+}
+
+func main() {
+	if 3 != len(os.Args) {
+		fmt.Fprintln(os.Stderr, "usage: example RELAY HOSTNAME")
+		os.Exit(1)
+	}
+	var relay string = os.Args[1]
+	var hostname string = os.Args[2]
+
+	ctx := context.Background()
+
+	// Before.
+	status, err := getHostStatus(ctx, relay, hostname)
+	switch {
+	case errors.Is(err, errHostNotFound):
+		fmt.Printf("before:  %s does not know about %s\n", relay, hostname)
+	case nil != err:
+		fmt.Fprintln(os.Stderr, "ERROR:", err)
+		os.Exit(1)
+	default:
+		fmt.Printf("before:  status=%s accountCount=%d seq=%d\n", status.Status, status.AccountCount, status.Seq)
+	}
+
+	// Ask.
+	err = requestCrawl(ctx, relay, hostname)
+	if nil != err {
+		fmt.Fprintln(os.Stderr, "ERROR:", err)
+		os.Exit(1)
+	}
+	fmt.Printf("sent:    requestCrawl{\"hostname\": %q} → %s\n", hostname, relay)
+
+	// After. The relay subscribes in the background, so poll for a bit.
+	for i := 0; i &lt; 10; i++ {
+		time.Sleep(time.Second)
+
+		status, err = getHostStatus(ctx, relay, hostname)
+		if errors.Is(err, errHostNotFound) {
+			continue
+		}
+		if nil != err {
+			fmt.Fprintln(os.Stderr, "ERROR:", err)
+			os.Exit(1)
+		}
+
+		fmt.Printf("after:   status=%s accountCount=%d seq=%d\n", status.Status, status.AccountCount, status.Seq)
+		return
+	}
+
+	fmt.Printf("after:   %s still does not know about %s\n", relay, hostname)
+}
+			</code></pre>
+		</figure>
+		<p>
+			Running it against a <strong>relay</strong> gave:
+		</p>
+		<figure>
+			<pre>
+$ go run . http://localhost:2470 pds.ripperoni.com
+before:  http://localhost:2470 does not know about pds.ripperoni.com
+sent:    requestCrawl{"hostname": "pds.ripperoni.com"} → http://localhost:2470
+after:   status=active accountCount=0 seq=-1
+			</pre>
+		</figure>
+		<p>
+			And, for a host that is not an <strong><abbr title="AT-Protocol">ATProto</abbr></strong> server:
+		</p>
+		<figure>
+			<pre>
+$ go run . http://localhost:2470 example.com
+before:  http://localhost:2470 does not know about example.com
+ERROR: HostNotFound: host server unreachable: server is not a PDS: API request failed (HTTP 404)
+			</pre>
+		</figure>
+		<p>
+			(Note the two different meanings of <code>HostNotFound</code>.
+			From <code>getHostStatus</code>, with a <code>404</code>, it means “I do not know that host”.
+			From <code>requestCrawl</code>, with a <code>400</code>, it means “I could not reach that host”.
+			The example code tells them apart by the <abbr title="HyperText Transfer Protocol">HTTP</abbr> status code.)
+		</p>
+	</section>
+	<section>
+		<h1>Trying It Yourself</h1>
+		<p>
+			You do not need to own a <strong><abbr title="Personal Data Server">PDS</abbr></strong> to watch this work.
+			Run your own <strong>relay</strong>, and announce somebody else's <strong><abbr title="Personal Data Server">PDS</abbr></strong> to it.
+		</p>
+		<p>
+			Build Bluesky's <strong>relay</strong>:
+		</p>
+		<figure>
+			<pre>
+$ git clone --depth 1 https://github.com/bluesky-social/indigo.git
+$ cd indigo
+$ go build -o relay ./cmd/relay
+			</pre>
+		</figure>
+		<p>
+			Run it.
+			It uses <abbr title="Structured Query Language">SQLite</abbr> by default, so there is nothing else to set up:
+		</p>
+		<figure>
+			<pre>
+$ RELAY_ADMIN_PASSWORD=dummy ./relay serve --bind 127.0.0.1:2470
+			</pre>
+		</figure>
+		<p>
+			It starts with no hosts at all:
+		</p>
+		<figure>
+			<pre>
+$ curl 'http://localhost:2470/xrpc/com.atproto.sync.listHosts'
+{"hosts":[]}
+			</pre>
+		</figure>
+		<p>
+			Now tell it about a <strong><abbr title="Personal Data Server">PDS</abbr></strong>:
+		</p>
+		<figure>
+			<pre>
+$ curl -X POST 'http://localhost:2470/xrpc/com.atproto.sync.requestCrawl' \
+       -H 'Content-Type: application/json' \
+       -d '{"hostname":"blacksky.app"}'
+			</pre>
+		</figure>
+		<p>
+			The <strong>relay</strong>'s log says:
+		</p>
+		<figure>
+			<pre>
+{"level":"INFO","msg":"adding new host subscription","system":"relay","hostname":"blacksky.app","noSSL":false,"adminForce":false}
+			</pre>
+		</figure>
+		<p>
+			And, a minute later:
+		</p>
+		<figure>
+			<pre>
+$ curl 'http://localhost:2470/xrpc/com.atproto.sync.listHosts'
+{"hosts":[{"accountCount":77,"hostname":"blacksky.app","seq":72946959,"status":"active"}]}
+			</pre>
+		</figure>
+		<p>
+			Your <strong>relay</strong> now has a <strong>firehose</strong> of its own, at <code>ws://localhost:2470/xrpc/com.atproto.sync.subscribeRepos</code>.
+			(See: <a href="../../service/relay/"><abbr title="AT-Protocol">ATProto</abbr> Relay</a> for how to read it.)
+		</p>
+		<p>
+			One thing you cannot do: point it at a <strong><abbr title="Personal Data Server">PDS</abbr></strong> on your own machine.
+			The <strong>relay</strong>'s host check refuses loopback and private addresses, and refuses any port other than 80 and 443 — even for an administrator:
+		</p>
+		<figure>
+			<pre>
+$ curl -X POST 'http://localhost:2470/admin/pds/requestCrawl' -u admin:dummy \
+       -H 'Content-Type: application/json' -d '{"hostname":"localhost:8080"}'
+{"error":"HostNotFound","message":"host server unreachable: server is not a PDS: Get
+ \"http://localhost:8080/xrpc/com.atproto.server.describeServer\": dial tcp 127.0.0.1:8080:
+ unsafe network address: 127.0.0.1 is not a public IP address"}
+			</pre>
+		</figure>
+		<p>
+			(The output has been wrapped, to make it easier to read.)
+		</p>
+		<p>
+			So, to test a <strong><abbr title="Personal Data Server">PDS</abbr></strong> you are writing, it needs to be reachable from the public Internet, on port 443, under a real name.
+		</p>
+	</section>
+	<section>
+		<h1>Summary</h1>
+		<p>
+			To get an <strong><abbr title="AT-Protocol">ATProto</abbr></strong> <strong><abbr title="Personal Data Server">PDS</abbr></strong> into a <strong>relay</strong>:
+		</p>
+		<ol>
+			<li>
+				<code>POST</code> to <code>/xrpc/com.atproto.sync.requestCrawl</code> on the <strong>relay</strong>, with <code>{"hostname": "<var>YOUR-PDS</var>"}</code>.
+				No authentication.
+			</li>
+			<li>
+				The <strong>relay</strong> calls <code>com.atproto.server.describeServer</code> back on you, to check you are real.
+				So, be reachable — public name, port 443.
+			</li>
+			<li>
+				It then opens a WebSocket to your <code>com.atproto.sync.subscribeRepos</code>, starting from <em>now</em>.
+				No history is fetched.
+			</li>
+			<li>
+				Check it worked with <code>com.atproto.sync.getHostStatus</code> — <em>not</em> <code>listHosts</code>, which hides hosts it has seen nothing from.
+			</li>
+			<li>
+				Keep sending it — on activity, at most every 20 minutes — so you get re-followed if the connection is ever dropped.
+			</li>
+			<li>
+				Set <code>PDS_CRAWLERS</code> (or your software's equivalent).
+				If you do not, your <strong><abbr title="Personal Data Server">PDS</abbr></strong> tells nobody.
+			</li>
+			<li>
+				Expect a small quota at first (100 accounts, on a stock <code>indigo</code> <strong>relay</strong>).
+				Talk to the operator if you need more.
+			</li>
+		</ol>
+		<p>
+			And remember that you only have to do this for <em>one</em> well-connected <strong>relay</strong>.
+			Other <strong>relays</strong> read each other's host lists.
+		</p>
+	</section>
+	<section>
+		<h1>See Also</h1>
+		<ul>
+			<li><a href="../../service/relay/"><abbr title="AT-Protocol">ATProto</abbr> Relay</a></li>
+			<li><a href="../../service/pds/"><abbr title="AT-Protocol">ATProto</abbr> Personal Data Server (<abbr title="Personal Data Server">PDS</abbr>)</a></li>
+			<li><a href="../backup-pds/">How-To Backup an <abbr title="AT-Protocol">ATProto</abbr> <abbr title="Personal Data Server">PDS</abbr></a></li>
+			<li><a href="../../xrpc/">XRPC</a></li>
+		</ul>
+	</section>
+	<section>
+		<h1>Sources</h1>
+		<ul>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/sync/requestCrawl.json"><code>com.atproto.sync.requestCrawl</code> lexicon</a></li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/sync/notifyOfUpdate.json"><code>com.atproto.sync.notifyOfUpdate</code> lexicon</a> (deprecated)</li>
+			<li><a href="https://atproto.com/specs/sync">AT Protocol Specification: Sync</a></li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/crawlers.ts"><code>crawlers.ts</code></a> (the 20 minute threshold, in Bluesky's <abbr title="Personal Data Server">PDS</abbr>)</li>
+			<li><a href="https://github.com/bluesky-social/indigo/blob/main/cmd/relay/handlers.go"><code>handlers.go</code></a> (the <code>requestCrawl</code> handler, in Bluesky's relay)</li>
+			<li><a href="https://github.com/bluesky-social/indigo/blob/main/cmd/relay/relay/host_checker.go"><code>host_checker.go</code></a> (the <code>describeServer</code> check)</li>
+			<li><a href="https://github.com/bluesky-social/indigo/blob/main/cmd/relay/HACKING.md"><code>HACKING.md</code></a> (“connect at ‘current’ firehose offset”)</li>
+			<li><a href="https://github.com/bluesky-social/indigo/blob/main/cmd/relay/README.md"><code>README.md</code></a> (“used to be called ‘Big Graph Servers’”, and <code>pull-hosts</code>)</li>
+			<li><a href="https://github.com/blacksky-algorithms/rsky/blob/main/rsky-relay/src/server/server.rs"><code>rsky-relay</code></a> (a second relay implementation)</li>
+			<li><a href="https://github.com/bluesky-social/pds/blob/main/installer.sh"><code>installer.sh</code></a> (where <code>PDS_CRAWLERS="https://bsky.network"</code> comes from)</li>
+		</ul>
+	</section>
+	<footer>
+		<include src="/open-social-web/author.html"></include>
+		<include src="../../license.html"></include>
+	</footer>
+</article>
+</main>
+</body>
+</html>
