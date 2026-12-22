@@ -48,13 +48,28 @@
 		</p>
 	</header>
 	<p>
-		In the <strong>AT-Protocol</strong> (<strong><abbr title="AT-Protocol">ATProto</abbr></strong>), a user's data is made of <strong><a href="../record/">records</a></strong> — a post, a like, a follow, a profile.
+		In <strong>AT-Protocol</strong> (<strong><abbr title="AT-Protocol">ATProto</abbr></strong>), user data is stored in a <a href="../service/pds/"><abbr title="Personal Data Server">PDS</abbr></a>.
+		To a <a href="../service/pds/"><abbr title="Personal Data Server">PDS</abbr></a>, there are 2 types of data: <a href="../record/">records</a> and <strong><abbr title="binary language object">BLOB</abbr></strong>s.
+	</p>
+	<p>
+		This article is about <abbr title="binary language object">BLOB</abbr>s.
+	</p>
+	<p>
+		A <strong><a href="../record/">record</a></strong> includes things such as a post, a like, a follow, a profile.
 		Records are small, structured, and signed.
 	</p>
 	<p>
-		But an avatar is a 256 kilobyte <abbr title="Joint Photographic Experts Group">JPEG</abbr>.
-		A video is 300 megabytes.
-		Those do not belong inside a signed, hashed, Merkle-treed record.
+		You can think of a <abbr title="binary language object">BLOB</abbr> as just being a <strong>file</strong>.
+		A <strong>file</strong> where you can put anything you want in it.
+		It could be an image (such as a GIF, PNG, JPEG, etc).
+		It could be an HTML document.
+		It could be audio file (such as a FLAC, Ogg Theora, MP3, WAV, etc)
+		Etc.
+	</p>
+	<p>
+		For exaple, an avatar image might be a 256 kilobyte <abbr title="Joint Photographic Experts Group">JPEG</abbr>.
+		A video might be 300 megabytes.
+		Those do not get embedded inside of a signed, hashed, Merkle-treed record.
 	</p>
 	<p>
 		So they are kept outside, as <strong><abbr title="Binary Large OBject">BLOB</abbr>s</strong> — <em>binary large objects</em>.
