@@ -158,6 +158,168 @@
 		</p>
 	</section>
 	<section>
+		<h1>Blob Reference Examples</h1>
+		<p>
+			You have seen a <em>blob reference</em> for an avatar.
+			Here are three more <em>blob reference</em> examples, to help give you an idea of the range — and because each one has something to teach.
+		</p>
+		<section>
+			<h1>A Video, and Its Captions</h1>
+			<p>
+				This is from the post in which Bluesky announced that it had video, on September 11th, 2024 — <code>at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l3vgf77uco2g</code>:
+			</p>
+			<figure>
+				<pre>
+{
+  "$type": "app.bsky.embed.video",
+  "alt": "Bluesky video feature announcement",
+  "video": {
+    "$type": "blob",
+    "ref": { "$link": "bafkreih7qpo7ef7hhtm7ehi7paimlieddrn5argpq4eayz6teez2qbsr7m" },
+    "mimeType": "video/mp4",
+    "size": 6688967
+  },
+  "captions": [
+    {
+      "file": {
+        "$type": "blob",
+        "ref": { "$link": "bafkreidmznutyb2nxfndhw7czz6vngeljt6rua7hiih7tj4prsthtsqb2a" },
+        "mimeType": "text/vtt",
+        "size": 139
+      },
+      "lang": "en"
+    }
+  ],
+  "aspectRatio": { "width": 1920, "height": 1080 }
+}
+				</pre>
+			</figure>
+			<p>
+				<strong>One record, two blobs</strong> — 6,688,967 bytes of video, and 139 bytes of subtitles.
+				A record can refer to as many <strong>blobs</strong> as its <strong><a href="../lexicon/">lexicon</a></strong> allows, of any mix of types and sizes.
+			</p>
+			<p>
+				And notice what is <em>not</em> in either <strong>blob reference</strong>.
+				The alt text, the aspect ratio, the caption's language — all of that is in the <em>record</em>.
+				A <strong>blob reference</strong> only ever answers three questions: which bytes, what type, how many.
+			</p>
+			<p>
+				The caption file is small enough to print in full.
+				This is the entire <strong>blob</strong>, all 139 bytes of it:
+			</p>
+			<figure>
+				<pre>
+WEBVTT
+
+00:00.000 --&gt; 00:04.000
+Uh, hey. Were we going to make a video for the video release?
+
+00:04.000 --&gt; 00:05.500
+Uh, how long we got?
+				</pre>
+			</figure>
+		</section>
+		<section>
+			<h1>An <abbr title="HyperText Markup Language">HTML</abbr> Page</h1>
+			<p>
+				Nothing says a <strong>blob</strong> has to be media.
+				Here is a 170 byte web page, as <code>com.atproto.repo.uploadBlob</code> returned it:
+			</p>
+			<figure>
+				<pre>
+{
+  "blob": {
+    "$type": "blob",
+    "ref": { "$link": "bafkreib3447ahg4xdhbpfm5cwkxuxgefnuuxkmirub4nv5rrjuruel63ty" },
+    "mimeType": "text/html",
+    "size": 170
+  }
+}
+				</pre>
+			</figure>
+			<p>
+				A <strong><abbr title="Personal Data Server">PDS</abbr></strong> will store that, reference it, and serve it back byte for byte.
+				But look at what it sends with it:
+			</p>
+			<figure>
+				<pre>
+HTTP/1.1 200 OK
+content-type: text/html; charset=utf-8
+content-length: 170
+content-disposition: attachment; filename="bafkreib3447ahg4xdhbpfm5cwkxuxgefnuuxkmirub4nv5rrjuruel63ty"
+content-security-policy: default-src 'none'; sandbox
+x-content-type-options: nosniff
+				</pre>
+			</figure>
+			<p>
+				It says the file is <abbr title="HyperText Markup Language">HTML</abbr>, and then spends three headers making sure no browser ever treats it as a page.
+				(“Do Not Point a Browser at It”, below, is about why.)
+			</p>
+			<p>
+				This one is mine, uploaded to a <strong><abbr title="Personal Data Server">PDS</abbr></strong> on my own laptop, because I could not find an application on the network that stores <abbr title="HyperText Markup Language">HTML</abbr> <strong>blobs</strong> — which is itself the point.
+			</p>
+		</section>
+		<section>
+			<h1>A Shell Script</h1>
+			<p>
+				<a href="https://tangled.org/zio.sh/atfile">ATFile</a> is a tool for keeping ordinary files on a <strong><abbr title="Personal Data Server">PDS</abbr></strong> — any file at all.
+				This record is one of its own releases, stored in its author's repository at <code>at://did:web:zio.sh/blue.zio.atfile.upload/atfile-130001</code>:
+			</p>
+			<figure>
+				<pre>
+{
+  "$type": "blue.zio.atfile.upload",
+  "blob": {
+    "$type": "blob",
+    "ref": { "$link": "bafkreiafq5cx25kpcp3yv4foh22c7uhzcchgmlx6w5gqpfqdi6phqj73se" },
+    "mimeType": "*/*",
+    "size": 137308
+  },
+  "file": {
+    "name": "atfile-0.13.1.sh",
+    "mimeType": "text/x-shellscript",
+    "size": 137308,
+    "modifiedAt": "2026-01-26T17:18:29Z"
+  },
+  "checksum": { "algo": "md5", "hash": "5d41127696fc6347eb5127703be3aa23" },
+  "createdAt": "2026-01-26T17:18:28Z"
+}
+			</pre>
+			</figure>
+			<p>
+				<mark>Look at the <code>mimeType</code>: <code>*/*</code>.
+				That is not a content type.
+				It is the glob syntax from a <strong>lexicon</strong>'s <code>accept</code> field, sent as the upload's <code>Content-Type</code> — and kept, because the <strong><abbr title="Personal Data Server">PDS</abbr></strong> did not recognise a shell script and had nothing better to put there.</mark>
+			</p>
+			<p>
+				So the <strong><abbr title="Personal Data Server">PDS</abbr></strong> now serves the file with a header that is not a valid content type:
+			</p>
+			<figure>
+				<pre>
+$ curl -D - -o atfile.sh 'https://zio.blue/xrpc/com.atproto.sync.getBlob?did=did:web:zio.sh&amp;cid=bafkreiafq5cx25kpcp3yv4foh22c7uhzcchgmlx6w5gqpfqdi6phqj73se'
+HTTP/2 200
+content-type: */*
+content-length: 137308
+
+$ head -1 atfile.sh
+#!/usr/bin/env bash
+				</pre>
+			</figure>
+			<p>
+				The bytes are right.
+				The <code>size</code> is right.
+				The <code>mimeType</code> is nonsense — and the <strong><abbr title="Personal Data Server">PDS</abbr></strong> accepted it, stored it, and repeats it to everyone who asks.
+			</p>
+			<p>
+				Notice what the application did about that.
+				It keeps the real content type in its own <code>file.mimeType</code> field, beside the <strong>blob reference</strong> rather than inside it — and it keeps its own <code>md5</code> checksum too, which the <abbr title="Content IDentifier">CID</abbr> already made unnecessary.
+			</p>
+			<p>
+				That is a reasonable thing for an application to do, and there is a whole section below on why.
+			</p>
+		</section>
+	</section>
+	<section>
 		<h1>The <abbr title="Content IDentifier">CID</abbr> Is the Name</h1>
 		<p>
 			A <strong>blob</strong> has no filename.
@@ -1228,7 +1390,10 @@ $ curl -X POST http://localhost:2583/xrpc/com.atproto.repo.uploadBlob \
 			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/config/config.ts"><code>config.ts</code></a> — the 5 megabyte <code>blobUploadLimit</code> default</li>
 			<li><a href="https://github.com/bluesky-social/pds/blob/main/installer.sh"><code>installer.sh</code></a> — where <code>PDS_BLOB_UPLOAD_LIMIT=314572800</code> comes from</li>
 			<li><a href="https://github.com/bluesky-social/bsky/tree/main/lexicons/app/bsky">the <code>app.bsky</code> lexicons</a> — the real <code>accept</code> and <code>maxSize</code> values</li>
-			<li>Live requests, December 22nd, 2026: <code>getBlob</code>, <code>listBlobs</code>, and <code>getRecord</code> against <code>puffball.us-east.host.bsky.network</code> and <code>blacksky.app</code>; <code>getProfile</code> against <code>public.api.bsky.app</code>; and <code>cdn.bsky.app</code></li>
+			<li><a href="https://tangled.org/zio.sh/atfile">ATFile</a> — the tool behind the shell-script example</li>
+			<li><code>at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l3vgf77uco2g</code> — Bluesky’s video launch post, September 11th, 2024, the source of the video and caption example</li>
+			<li><code>at://did:web:zio.sh/blue.zio.atfile.upload/atfile-130001</code> — the shell-script example</li>
+			<li>Live requests, December 22nd, 2026: <code>getBlob</code>, <code>listBlobs</code>, <code>listRecords</code>, and <code>getRecord</code> against <code>puffball.us-east.host.bsky.network</code>, <code>blacksky.app</code>, and <code>zio.blue</code>; <code>getProfile</code> against <code>public.api.bsky.app</code>; and <code>cdn.bsky.app</code></li>
 		</ul>
 	</section>
 	<footer>
