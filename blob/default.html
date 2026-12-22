@@ -68,7 +68,7 @@
 	<p>
 		<mark>A <strong>blob</strong> is not in the record, and it is not in the repository.
 		It is a file stored <em>beside</em> the repository.
-		It has no filename and no <abbr title="Uniform Resource Locator">URL</abbr> — its only name is the hash of its own bytes.
+		It has no filename and no <abbr title="Uniform Resource Locator">URL</abbr> — its only name is the digest of its own bytes.
 		And it belongs to exactly one account.</mark>
 	</p>
 	<section>
@@ -106,7 +106,7 @@
 			<dt><code>ref</code></dt>
 			<dd>
 				<p>
-					a <strong>link</strong> to the file's <strong><abbr title="Content IDentifier">CID</abbr></strong> — the hash of its bytes.
+					a <strong>link</strong> to the file's <strong><abbr title="Content IDentifier">CID</abbr></strong> — the digest of its bytes.
 					In <abbr title="JavaScript Object Notation">JSON</abbr>, a link is written as a <code>$link</code> object.
 				</p>
 			</dd>
@@ -145,17 +145,17 @@
 		<h1>The <abbr title="Content IDentifier">CID</abbr> Is the Name</h1>
 		<p>
 			A <strong>blob</strong> has no filename.
-			Its name is its <strong><abbr title="Content IDentifier">CID</abbr></strong> (Content IDentifier) — and the <strong><abbr title="Content IDentifier">CID</abbr></strong> is just the <abbr title="Secure Hash Algorithm 256">SHA-256</abbr> hash of the file, with four bytes in front of it, written in base32.
+			Its name is its <strong><abbr title="Content IDentifier">CID</abbr></strong> (Content IDentifier) — and the <strong><abbr title="Content IDentifier">CID</abbr></strong> is just the <abbr title="Secure Hash Algorithm 256">SHA-256</abbr> digest of the file, with four bytes in front of it, written in base32.
 		</p>
 		<p>
-			The four bytes say what kind of hash it is:
+			The four bytes say which hash function was used, and how long its digest is:
 		</p>
 		<figure>
 			<pre>
-0x01  0x55  0x12  0x20   &lt;32 bytes of SHA-256&gt;
+0x01  0x55  0x12  0x20   &lt;the 32-byte SHA-256 digest&gt;
  │     │     │     │
- │     │     │     └─ 32 bytes long
- │     │     └─────── SHA-256
+ │     │     │     └─ the digest is 32 bytes long
+ │     │     └─────── hash function: SHA-256
  │     └───────────── codec "raw" — these bytes are just a file
  └─────────────────── CID version 1
 			</pre>
@@ -184,7 +184,7 @@ bafkreihm64a7oj6z4llxysvetldpxpgjs4tyvsqbbpo65olbyegpktkdli
 		<p>
 			Upload that same <code>hello.txt</code> to a <strong><abbr title="Personal Data Server">PDS</abbr></strong>, and the <strong><abbr title="Personal Data Server">PDS</abbr></strong> hands back exactly that <abbr title="Content IDentifier">CID</abbr>.
 			It has to.
-			It is computing the same hash of the same bytes.
+			It is running the same hash function over the same bytes.
 		</p>
 		<p>
 			Which leads to the part that surprises people.
@@ -233,7 +233,7 @@ bafkreihm64a7oj6z4llxysvetldpxpgjs4tyvsqbbpo65olbyegpktkdli
                         the account's PDS
 ┌─────────────────────────────────┬───────────────────────────────────┐
 │ repository                      │ blob storage                      │
-│ (signed, hashed, Merkle tree)   │ (just files, named by hash)       │
+│ (signed, hashed, Merkle tree)   │ (just files, named by digest)     │
 ├─────────────────────────────────┼───────────────────────────────────┤
 │ app.bsky.actor.profile/self ────┼──▶ bafkreicrlk…  (10,362 bytes)   │
 │ app.bsky.feed.post/3n5b25x4  ───┼──▶ bafkreih7bo…   (1,324 bytes)   │
@@ -803,7 +803,7 @@ $ curl 'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=bsky.ap
 		</figure>
 		<p>
 			<mark>The <abbr title="Content Delivery Network">CDN</abbr> <abbr title="Uniform Resource Locator">URL</abbr> contains a <abbr title="Content IDentifier">CID</abbr>, but it does not serve that <abbr title="Content IDentifier">CID</abbr>.
-			It is a different file, with a different format, different dimensions, and a different hash.
+			It is a different file, with a different format, different dimensions, and a different digest.
 			Nothing you fetch from a <abbr title="Content Delivery Network">CDN</abbr> is verifiable.</mark>
 		</p>
 		<p>
@@ -891,7 +891,7 @@ import (
 )
 
 // A blob CID is CID version 1 (0x01), codec "raw" (0x55),
-// hash SHA-256 (0x12) of length 32 bytes (0x20) — and then the hash.
+// hash function SHA-256 (0x12), digest length 32 bytes (0x20) — then the digest.
 var blobCIDPrefix = []byte{0x01, 0x55, 0x12, 0x20}
 
 // CIDs are written in lower-case base32, with no padding, and a leading "b".
@@ -1065,7 +1065,7 @@ ok         3889332  video/mp4                bafkreiapzmyzxc72yow7zhko4fgykat7pp
 			</li>
 			<li>
 				Nothing here is <strong><abbr title="AT-Protocol">ATProto</abbr></strong>-specific except the three <strong><a href="../xrpc/">XRPC</a></strong> calls.
-				The <abbr title="Content IDentifier">CID</abbr> check is four bytes and a <abbr title="Secure Hash Algorithm 256">SHA-256</abbr>.
+				The <abbr title="Content IDentifier">CID</abbr> check is four bytes and a <abbr title="Secure Hash Algorithm 256">SHA-256</abbr> digest.
 			</li>
 			<li>
 				It reads whole files into memory, which is fine for avatars and wrong for video.
@@ -1166,7 +1166,7 @@ $ curl -X POST http://localhost:2583/xrpc/com.atproto.repo.uploadBlob \
 		</p>
 		<ol>
 			<li>is a file — an image, a video, an audio clip, or any bytes at all — stored <em>beside</em> a repository, never inside it,</li>
-			<li>is named by its <abbr title="Content IDentifier">CID</abbr>: <abbr title="Secure Hash Algorithm 256">SHA-256</abbr> of the bytes, codec <code>raw</code>, which is why they all start with <code>bafkrei</code> — and which you can check with <code>shasum</code>,</li>
+			<li>is named by its <abbr title="Content IDentifier">CID</abbr>: the <abbr title="Secure Hash Algorithm 256">SHA-256</abbr> digest of the bytes, codec <code>raw</code>, which is why they all start with <code>bafkrei</code> — and which you can check with <code>shasum</code>,</li>
 			<li>is referred to from a record by a <code>{"$type": "blob", "ref", "mimeType", "size"}</code> object, which can be found without knowing the <strong>lexicon</strong>,</li>
 			<li>belongs to one account — the same <abbr title="Content IDentifier">CID</abbr> on two servers is two separate files, and you always need the <strong><abbr title="decentralized identifier">DID</abbr></strong> to fetch one,</li>
 			<li>is uploaded first and referenced second, and is invisible and deletable until some record claims it,</li>
