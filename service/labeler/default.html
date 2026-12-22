@@ -530,7 +530,7 @@ wss://mod.bsky.app/xrpc/com.atproto.label.subscribeLabels
 			<li>take the <strong>label</strong>, <em>without</em> its <code>sig</code> field (but <em>with</em> its <code>ver</code> field),</li>
 			<li>encode it as deterministic <strong><abbr title="Concise Binary Object Representation">CBOR</abbr></strong> (following the <strong>DRISL</strong> rules),</li>
 			<li>hash those bytes with <strong>SHA-256</strong>, and</li>
-			<li>check the signature of that hash, using the <code>#atproto_label</code> key from the <strong>labeler</strong>'s <strong><abbr title="decentralized identifier">DID</abbr> document</strong>.</li>
+			<li>check the signature of that digest, using the <code>#atproto_label</code> key from the <strong>labeler</strong>'s <strong><abbr title="decentralized identifier">DID</abbr> document</strong>.</li>
 		</ol>
 		<p>
 			A few rules:

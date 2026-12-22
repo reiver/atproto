@@ -214,10 +214,10 @@ at://did:plc:alice/app.bsky.feed.post/3mwcj3b6uak2f
 			<h1><abbr title="Content IDentifier">CID</abbr>s</h1>
 			<p>
 				That <code>$link</code> value is a <strong><abbr title="Content IDentifier">CID</abbr></strong> — a <strong>Content IDentifier</strong>.
-				It is a hash of the bytes, wrapped in a little metadata about which hash and which format.
+				It is a digest of the bytes, wrapped in a little metadata about which hash function and which format.
 			</p>
 			<p>
-				For blobs it is always the same recipe: <abbr title="Content IDentifier">CID</abbr> version 1, codec <code>raw</code>, hash <code>sha-256</code>, printed in base32.
+				For blobs it is always the same recipe: <abbr title="Content IDentifier">CID</abbr> version 1, codec <code>raw</code>, hash function <code>sha-256</code>, printed in base32.
 				Blob <abbr title="Content IDentifier">CID</abbr>s therefore always begin <code>bafkrei</code>.
 			</p>
 			<p>
@@ -955,7 +955,7 @@ content-security-policy: &lt;the site's own policy&gt;
 			</p>
 			<dl>
 				<dt>The <code>ETag</code> is already computed.</dt>
-				<dd>A blob <abbr title="Content IDentifier">CID</abbr> <em>is</em> a hash of exactly the bytes being served. Conditional requests and cache validation are correct by construction rather than by convention.</dd>
+				<dd>A blob <abbr title="Content IDentifier">CID</abbr> <em>is</em> a digest of exactly the bytes being served. Conditional requests and cache validation are correct by construction rather than by convention.</dd>
 
 				<dt>Cache invalidation is almost trivial.</dt>
 				<dd>Everything below the site record is immutable and content-addressed. The only mutable thing in the entire system is two strong references inside one small record. Invalidation means re-reading that one record.</dd>
@@ -1154,7 +1154,7 @@ at://did:plc:alice/community.lexicon.website.site/self
 			<p>
 				But the mitigation is real.
 				And it is better than what ordinary hosting offers.
-				Because every byte is named by a hash of itself, <strong>serving services are interchangeable and their output is checkable</strong>.
+				Because every byte is named by a digest of itself, <strong>serving services are interchangeable and their output is checkable</strong>.
 				Move to another one and the site is byte-identical. Suspect one of tampering and you can prove it, because the file list says what each path's bytes must hash to.
 			</p>
 			<p>

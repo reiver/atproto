@@ -638,7 +638,7 @@ equipment.rpg.item
 			<li>
 				<p><strong>You can compute a record's <abbr title="Content IDentifier">CID</abbr> by hashing its <abbr title="JavaScript Object Notation">JSON</abbr>.</strong></p>
 				<p>
-					The <abbr title="Content IDentifier">CID</abbr> is a hash of its DRISL-<abbr title="Concise Binary Object Representation">CBOR</abbr> encoding.
+					The <abbr title="Content IDentifier">CID</abbr> is a digest of its DRISL-<abbr title="Concise Binary Object Representation">CBOR</abbr> encoding.
 					<abbr title="JavaScript Object Notation">JSON</abbr> is not byte-exact.
 				</p>
 			</li>
@@ -973,7 +973,7 @@ equipment.rpg.item
 				</p>
 				<p>
 					<strong><abbr title="AT-Protocol">ATProto</abbr></strong> data checks itself.
-					Repository commits are signed with the account's key, and records are identified by their hash (<abbr title="Content IDentifier">CID</abbr>) — so a copy can be checked no matter who it came from.
+					Repository commits are signed with the account's key, and records are identified by their digest (<abbr title="Content IDentifier">CID</abbr>) — so a copy can be checked no matter who it came from.
 					The data model specification says this “makes it possible to redistribute content and trust copies even if coming from an untrusted party.”
 					(See: <a href="../record/"><abbr title="AT-Protocol">ATProto</abbr> Record</a>.)
 				</p>

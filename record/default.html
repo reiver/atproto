@@ -61,7 +61,7 @@
 		A record does not need them.
 		<em>Who</em> wrote it is the <strong>repository</strong> it is stored in.
 		Its <em>name</em> is its collection and record key.
-		And, its <em>fingerprint</em> is its <abbr title="Content IDentifier">CID</abbr> — a hash of its contents.</mark>
+		And, its <em>fingerprint</em> is its <abbr title="Content IDentifier">CID</abbr> — a digest of its contents.</mark>
 	</p>
 	<section>
 		<h1>Where Records Live</h1>
@@ -297,7 +297,7 @@ at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.actor.profile/self
 					<tr><td>integer</td><td>a number</td><td>signed, 64-bit (best kept to 53 bits, for JavaScript)</td></tr>
 					<tr><td>string</td><td>a string</td><td>Unicode</td></tr>
 					<tr><td>bytes</td><td><code>{"$bytes": "&lt;base64&gt;"}</code></td><td></td></tr>
-					<tr><td>link</td><td><code>{"$link": "&lt;CID&gt;"}</code></td><td>a hash link to other data</td></tr>
+					<tr><td>link</td><td><code>{"$link": "&lt;CID&gt;"}</code></td><td>a link to other data, by digest</td></tr>
 					<tr><td>array</td><td>an array</td><td></td></tr>
 					<tr><td>object</td><td>an object</td><td>keys are always strings</td></tr>
 					<tr><td>blob</td><td><code>{"$type": "blob", …}</code></td><td>a reference to a file</td></tr>
@@ -310,7 +310,7 @@ at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.actor.profile/self
 		<ul>
 			<li>
 				<strong>No floating-point numbers.</strong>
-				The specification explains that de-serializing and re-encoding floats “is not always consistent” — and with content hashes, the bytes must be exactly the same every time.
+				The specification explains that de-serializing and re-encoding floats “is not always consistent” — and with content digests, the bytes must be exactly the same every time.
 				If you need a fraction, use a string (or an integer, such as cents instead of dollars).
 			</li>
 			<li>
@@ -342,7 +342,7 @@ at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.actor.profile/self
 			</pre>
 		</figure>
 		<p>
-			<code>ref</code> is the hash (<abbr title="Content IDentifier">CID</abbr>) of the file, <code>mimeType</code> is its type, and <code>size</code> is its length in bytes.
+			<code>ref</code> is the digest (<abbr title="Content IDentifier">CID</abbr>) of the file, <code>mimeType</code> is its type, and <code>size</code> is its length in bytes.
 			Since every blob reference has <code>"$type": "blob"</code>, software can find them without knowing the record's <strong>lexicon</strong>.
 			(To download one, use <code>com.atproto.sync.getBlob</code> on the account's <strong><abbr title="Personal Data Server">PDS</abbr></strong>.)
 		</p>
@@ -354,13 +354,13 @@ at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.actor.profile/self
 	<section>
 		<h1>CIDs: A Record's Fingerprint</h1>
 		<p>
-			Every record has a <strong><abbr title="Content IDentifier">CID</abbr></strong> (Content IDentifier) — a hash of the record's DRISL-<abbr title="Concise Binary Object Representation">CBOR</abbr> bytes.
+			Every record has a <strong><abbr title="Content IDentifier">CID</abbr></strong> (Content IDentifier) — a digest of the record's DRISL-<abbr title="Concise Binary Object Representation">CBOR</abbr> bytes.
 			For records, the specification's “blessed” format is:
 		</p>
 		<ul>
 			<li><abbr title="Content IDentifier">CID</abbr> version 1,</li>
 			<li>codec DRISL (<code>0x71</code>, also known as <code>dag-cbor</code>) — or <code>raw</code> (<code>0x55</code>) for <strong><abbr title="Binary Large OBject">BLOB</abbr>s</strong>,</li>
-			<li>hash SHA-256, and</li>
+			<li>hash function SHA-256, and</li>
 			<li>written as a string in base32 (starting with <code>b</code>) — which is why record <abbr title="Content IDentifier">CID</abbr>s start with <code>bafyrei</code>, and blob <abbr title="Content IDentifier">CID</abbr>s with <code>bafkrei</code>.</li>
 		</ul>
 		<p>
@@ -539,7 +539,7 @@ match
 			<li>is named by an <code>at://</code> <abbr title="Uniform Resource Identifier">URI</abbr> — <strong><abbr title="decentralized identifier">DID</abbr></strong>, collection, record key,</li>
 			<li>always has a <code>$type</code>, and its shape is set by its <strong>lexicon</strong>,</li>
 			<li>follows the data model — <abbr title="JavaScript Object Notation">JSON</abbr> or DRISL-<abbr title="Concise Binary Object Representation">CBOR</abbr>, with no floats, and blobs stored separately, and</li>
-			<li>has a <abbr title="Content IDentifier">CID</abbr> — a hash of its contents, which anyone can check.</li>
+			<li>has a <abbr title="Content IDentifier">CID</abbr> — a digest of its contents, which anyone can check.</li>
 		</ol>
 		<p>
 			(For more assumptions like these that break code, see: <a href="../falsehoods-programmers-believe/">Falsehoods Programmers Believe About <abbr title="AT-Protocol">ATProto</abbr></a>.)
