@@ -401,6 +401,7 @@ atproto-proxy: did:web:api.bsky.app#bsky_appview
 			Files (images, videos, etc) are a special case, since they are not <abbr title="JavaScript Object Notation">JSON</abbr>.
 			An app uploads one with <code>com.atproto.repo.uploadBlob</code> — the request body is the raw file, with its <code>Content-Type</code> — and gets back a blob reference to put in a record.
 			Blobs are downloaded with <code>com.atproto.sync.getBlob</code>.
+			(See: <a href="../blob/"><abbr title="AT-Protocol">ATProto</abbr> <abbr title="Binary Large OBject">BLOB</abbr></a>.)
 		</p>
 	</section>
 	<section>

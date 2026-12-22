@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" vocab="https://schema.org/" typeof="TechArticle" class="article">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="/text-readability/readmode.css" />
+<title>ATProto BLOB: A Developers' Guide</title>
+<meta name="author" content="Charles Iliya Krempeaux" />
+<meta name="category" content="atomsphere" />
+<meta name="category" content="atproto" />
+<meta name="category" content="blob" />
+<meta name="category" content="blobs" />
+<meta name="category" content="cdn" />
+<meta name="category" content="cid" />
+<meta name="category" content="content addressing" />
+<meta name="category" content="getBlob" />
+<meta name="category" content="images" />
+<meta name="category" content="media" />
+<meta name="category" content="mime type" />
+<meta name="category" content="open social web" />
+<meta name="category" content="pds" />
+<meta name="category" content="personal data server" />
+<meta name="category" content="social web" />
+<meta name="category" content="uploadBlob" />
+<meta name="category" content="video" />
+</head>
+<body>
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+	<ol>
+		<li><a href="/">Home</a></li>
+		<li><a href="../">AT-Protocol (<abbr title="AT-Protocol">ATProto</abbr>)</a></li>
+		<li><a href="./" aria-current="page"><abbr title="Binary Large OBject">BLOB</abbr></a></li>
+	</ol>
+</nav>
+
+<main>
+<article>
+	<header>
+		<hgroup>
+			<h1 property="headline"><abbr title="AT-Protocol">ATProto</abbr> <abbr title="Binary Large OBject">BLOB</abbr></h1>
+			<p>
+				<code>com.atproto.repo.uploadBlob</code>
+				<code>com.atproto.sync.getBlob</code>
+				<code>{"$type": "blob", …}</code>
+			</p>
+		</hgroup>
+		<p>
+			by <a href="https://reiver.link/">Charles Iliya Krempeaux</a>
+		</p>
+	</header>
+	<p>
+		In the <strong>AT-Protocol</strong> (<strong><abbr title="AT-Protocol">ATProto</abbr></strong>), a user's data is made of <strong><a href="../record/">records</a></strong> — a post, a like, a follow, a profile.
+		Records are small, structured, and signed.
+	</p>
+	<p>
+		But an avatar is a 256 kilobyte <abbr title="Joint Photographic Experts Group">JPEG</abbr>.
+		A video is 300 megabytes.
+		Those do not belong inside a signed, hashed, Merkle-treed record.
+	</p>
+	<p>
+		So they are kept outside, as <strong><abbr title="Binary Large OBject">BLOB</abbr>s</strong> — <em>binary large objects</em>.
+		The specification is deliberately broad about what counts as one:
+	</p>
+	<blockquote>
+		<p>
+			<strong>Blobs</strong> are media files stored alongside an account's repository. They include images, video, and audio, but could also include any other file format.
+		</p>
+	</blockquote>
+	<p>
+		<mark>A <strong>blob</strong> is not in the record, and it is not in the repository.
+		It is a file stored <em>beside</em> the repository.
+		It has no filename and no <abbr title="Uniform Resource Locator">URL</abbr> — its only name is the hash of its own bytes.
+		And it belongs to exactly one account.</mark>
+	</p>
+	<section>
+		<h1>The Blob Reference</h1>
+		<p>
+			A record does not contain a <strong>blob</strong>.
+			It contains a <strong>blob reference</strong> — four fields that say which file, what kind, and how big:
+		</p>
+		<figure>
+			<pre>
+{
+  "$type": "blob",
+  "ref": {
+    "$link": "bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka"
+  },
+  "mimeType": "image/jpeg",
+  "size": 256555
+}
+			</pre>
+		</figure>
+		<p>
+			That is the real avatar of <code>@bsky.app</code>, as it appears inside the <code>app.bsky.actor.profile</code> record.
+			The four fields:
+		</p>
+		<dl>
+			<dt><code>$type</code></dt>
+			<dd>
+				<p>
+					always the literal string <code>blob</code>.
+					(The specification points out that this “is not a valid <strong><a href="../nsid/"><abbr title="Namespaced Identifier">NSID</abbr></a></strong>” — every other <code>$type</code> in <strong><abbr title="AT-Protocol">ATProto</abbr></strong> is.
+					This one is special.)
+				</p>
+			</dd>
+
+			<dt><code>ref</code></dt>
+			<dd>
+				<p>
+					a <strong>link</strong> to the file's <strong><abbr title="Content IDentifier">CID</abbr></strong> — the hash of its bytes.
+					In <abbr title="JavaScript Object Notation">JSON</abbr>, a link is written as a <code>$link</code> object.
+				</p>
+			</dd>
+
+			<dt><code>mimeType</code></dt>
+			<dd>
+				<p>
+					the content type — <code>image/jpeg</code>, <code>video/mp4</code>, <code>text/vtt</code>.
+					Required, and never empty.
+					If nothing is known about the file, it is <code>application/octet-stream</code>.
+				</p>
+			</dd>
+
+			<dt><code>size</code></dt>
+			<dd>
+				<p>
+					the length of the file in bytes.
+					Required, and not negative.
+				</p>
+			</dd>
+		</dl>
+		<p>
+			That fixed <code>"$type": "blob"</code> is what makes <strong>blobs</strong> findable.
+			Because every <strong>blob reference</strong> looks the same, in every record of every <strong><a href="../lexicon/">lexicon</a></strong>, software can walk a record it has never seen before and pull out every file it points at:
+		</p>
+		<blockquote>
+			<p>
+				References to "blobs" (arbitrary files) have a consistent format in atproto, and can be detected and processed without access to any specific Lexicon. That is, it is possible to parse nodes and extract any blob references without knowing the schema.
+			</p>
+		</blockquote>
+		<p>
+			That is how a backup tool, or a <strong><a href="../service/relay/">relay</a></strong>, or a mirror can handle an application it was never written for.
+		</p>
+	</section>
+	<section>
+		<h1>The <abbr title="Content IDentifier">CID</abbr> Is the Name</h1>
+		<p>
+			A <strong>blob</strong> has no filename.
+			Its name is its <strong><abbr title="Content IDentifier">CID</abbr></strong> (Content IDentifier) — and the <strong><abbr title="Content IDentifier">CID</abbr></strong> is just the <abbr title="Secure Hash Algorithm 256">SHA-256</abbr> hash of the file, with four bytes in front of it, written in base32.
+		</p>
+		<p>
+			The four bytes say what kind of hash it is:
+		</p>
+		<figure>
+			<pre>
+0x01  0x55  0x12  0x20   &lt;32 bytes of SHA-256&gt;
+ │     │     │     │
+ │     │     │     └─ 32 bytes long
+ │     │     └─────── SHA-256
+ │     └───────────── codec "raw" — these bytes are just a file
+ └─────────────────── CID version 1
+			</pre>
+		</figure>
+		<p>
+			Then the whole thing is written in lower-case base32, with no padding, and a <code>b</code> in front.
+			That <code>raw</code> codec is why every <strong>blob</strong> <abbr title="Content IDentifier">CID</abbr> starts with <code>bafkrei</code>, while every <strong><a href="../record/">record</a></strong> <abbr title="Content IDentifier">CID</abbr> starts with <code>bafyrei</code>.
+		</p>
+		<p>
+			<strong>You can check one by hand.</strong>
+			Records cannot be hashed directly — a record has to be turned into DRISL-<abbr title="Concise Binary Object Representation">CBOR</abbr> first, which needs a library.
+			A <strong>blob</strong> needs nothing:
+		</p>
+		<figure>
+			<pre>
+$ printf 'hello world!\n' &gt; hello.txt
+
+$ shasum -a 256 hello.txt
+ecf701f727d9e2d77c4aa49ac6fbbcc997278aca010bddeeb961c10cf54d435a  hello.txt
+
+$ { printf '\x01\x55\x12\x20'; shasum -a 256 hello.txt | cut -d ' ' -f 1 | xxd -r -p; } \
+  | python3 -c 'import base64,sys; print("b" + base64.b32encode(sys.stdin.buffer.read()).decode().lower().rstrip("="))'
+bafkreihm64a7oj6z4llxysvetldpxpgjs4tyvsqbbpo65olbyegpktkdli
+			</pre>
+		</figure>
+		<p>
+			Upload that same <code>hello.txt</code> to a <strong><abbr title="Personal Data Server">PDS</abbr></strong>, and the <strong><abbr title="Personal Data Server">PDS</abbr></strong> hands back exactly that <abbr title="Content IDentifier">CID</abbr>.
+			It has to.
+			It is computing the same hash of the same bytes.
+		</p>
+		<p>
+			Which leads to the part that surprises people.
+			I downloaded <code>@bsky.app</code>'s avatar from a Bluesky <strong><abbr title="Personal Data Server">PDS</abbr></strong>, then uploaded the very same file to a brand-new <strong><abbr title="Personal Data Server">PDS</abbr></strong> of my own, under a different account.
+			The <strong><abbr title="Personal Data Server">PDS</abbr></strong> replied:
+		</p>
+		<figure>
+			<pre>
+{
+  "blob": {
+    "$type": "blob",
+    "ref": { "$link": "bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka" },
+    "mimeType": "image/jpeg",
+    "size": 256555
+  }
+}
+			</pre>
+		</figure>
+		<p>
+			The same <abbr title="Content IDentifier">CID</abbr>.
+			Different server, different account, different country — same bytes, same name.
+			The specification calls this being “universally content addressed”.
+		</p>
+		<p>
+			But — and this is the other half of the sentence —
+		</p>
+		<blockquote>
+			<p>
+				While blobs are universally content addressed (by CID), they are always referenced and managed in the context of an individual account (DID).
+			</p>
+		</blockquote>
+		<p>
+			Those are <em>two</em> <strong>blobs</strong>.
+			Two separate files, on two separate servers, stored separately, served separately, and deleted separately.
+			They just happen to share a name.
+			A <abbr title="Content IDentifier">CID</abbr> on its own will not fetch you anything — you always need a <strong><abbr title="decentralized identifier">DID</abbr></strong> too.
+		</p>
+	</section>
+	<section>
+		<h1>Where Blobs Live</h1>
+		<p>
+			A <strong>blob</strong> is stored by the account's <strong><a href="../service/pds/">Personal Data Server</a></strong> (<strong><abbr title="Personal Data Server">PDS</abbr></strong>) — beside the repository, not in it:
+		</p>
+		<figure>
+			<pre>
+                        the account's PDS
+┌─────────────────────────────────┬───────────────────────────────────┐
+│ repository                      │ blob storage                      │
+│ (signed, hashed, Merkle tree)   │ (just files, named by hash)       │
+├─────────────────────────────────┼───────────────────────────────────┤
+│ app.bsky.actor.profile/self ────┼──▶ bafkreicrlk…  (10,362 bytes)   │
+│ app.bsky.feed.post/3n5b25x4  ───┼──▶ bafkreih7bo…   (1,324 bytes)   │
+│ app.bsky.feed.like/3n5b2475     │                                   │
+│ …                               │ …                                 │
+└─────────────────────────────────┴───────────────────────────────────┘
+   exported in a CAR file             NOT in the CAR file
+			</pre>
+		</figure>
+		<p>
+			Three consequences follow, and all three catch people out.
+		</p>
+		<p>
+			<strong>Blobs are not in the repository.</strong>
+			The repository specification says so plainly: “Larger binary media files ("blobs") are also referenced by content hash, but are <em>not</em> stored directly in the repository.”
+		</p>
+		<p>
+			<strong>Blobs are not in a <abbr title="Content Addressable aRchive">CAR</abbr> export.</strong>
+			A repository export contains the records and nothing else.
+			The specification warns that “there may existing dangling CID references” in a <abbr title="Content Addressable aRchive">CAR</abbr> file, blobs among them.
+			This is why backing up an account takes two jobs, not one — see <a href="../how-to/backup-pds/">How-To Backup an <abbr title="AT-Protocol">ATProto</abbr> <abbr title="Personal Data Server">PDS</abbr></a>.
+		</p>
+		<p>
+			<strong>Blobs are not on the firehose.</strong>
+			A <code>#commit</code> message does have a <code>blobs</code> field — and it is dead.
+			The sync specification: “this field is deprecated, but still technically required. Producers should set it to an empty array, and consumers should ignore it.”
+			If you are consuming the firehose and you want the files, you read the <strong>blob references</strong> out of the records and fetch them yourself.
+		</p>
+	</section>
+	<section>
+		<h1>The Life of a Blob</h1>
+		<p>
+			A <strong>blob</strong> is uploaded <em>before</em> the record that uses it exists.
+			That creates an awkward in-between state, and the protocol deals with it by making the upload temporary until something claims it:
+		</p>
+		<figure>
+			<pre>
+   uploadBlob
+       │
+       ▼
+┌───────────────┐  a record     ┌───────────────┐  the last record  ┌───────────┐
+│   temporary   │  refers to it │   permanent   │  is deleted       │  deleted  │
+│ ("untethered")├──────────────▶│               ├──────────────────▶│           │
+└───────────────┘               └───────────────┘                   └───────────┘
+       │                                │
+       │ getBlob says BlobNotFound      │ getBlob works
+       │ listBlobs does not show it     │ listBlobs shows it
+       ▼
+  should be swept away after a few hours
+			</pre>
+		</figure>
+		<p>
+			Here is the whole thing, run against a real <strong><abbr title="Personal Data Server">PDS</abbr></strong>.
+			First, the upload:
+		</p>
+		<figure>
+			<pre>
+$ curl -X POST "$PDS/xrpc/com.atproto.repo.uploadBlob" \
+      -H "Authorization: Bearer $JWT" \
+      -H "Content-Type: image/png" \
+      --data-binary @gradient.png
+{"blob":{"$type":"blob","ref":{"$link":"bafkreicrlknrp3nmdzma7pm7oelfts3btn2bzz5v4w5jfv7k2filabhchm"},"mimeType":"image/png","size":10362}}
+			</pre>
+		</figure>
+		<p>
+			The file is on the server.
+			And it is invisible:
+		</p>
+		<figure>
+			<pre>
+$ curl "$PDS/xrpc/com.atproto.sync.getBlob?did=$DID&amp;cid=bafkreicrlknrp3nmdzma7pm7oelfts3btn2bzz5v4w5jfv7k2filabhchm"
+{"error":"BlobNotFound","message":"Blob not found"}
+
+$ curl "$PDS/xrpc/com.atproto.sync.listBlobs?did=$DID"
+{"cids":[]}
+			</pre>
+		</figure>
+		<p>
+			That is on purpose.
+			The specification: “After a successful upload, blobs are placed in temporary storage. They are not accessible for download or distribution while in this state.”
+			Without that rule, <code>uploadBlob</code> would be a free, anonymous, content-addressed file host.
+		</p>
+		<p>
+			Now write a record that refers to it:
+		</p>
+		<figure>
+			<pre>
+$ curl -X POST "$PDS/xrpc/com.atproto.repo.putRecord" \
+      -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' \
+      -d '{"repo":"'$DID'","collection":"app.bsky.actor.profile","rkey":"self",
+           "record":{"$type":"app.bsky.actor.profile","displayName":"Alice",
+                     "avatar":{"$type":"blob",
+                               "ref":{"$link":"bafkreicrlknrp3nmdzma7pm7oelfts3btn2bzz5v4w5jfv7k2filabhchm"},
+                               "mimeType":"image/png","size":10362}}}'
+{"uri":"at://did:plc:2hlh5k53qkwzwkswmlz422lr/app.bsky.actor.profile/self","cid":"bafyreihugpcdcvh4t3iyb24vshcwmnycgxxi43tlvwsl6cx65edxdqub44","commit":{"cid":"bafyreicoqlti2tglc56bb4s73ateqyscghm2tvoxlxuerj2x64dqvw2zne","rev":"3n5b235h7gk2p"},"validationStatus":"valid"}
+			</pre>
+		</figure>
+		<p>
+			And the same two requests now answer differently:
+		</p>
+		<figure>
+			<pre>
+$ curl -D - -o got.png "$PDS/xrpc/com.atproto.sync.getBlob?did=$DID&amp;cid=bafkreicrlk…"
+HTTP/1.1 200 OK
+content-length: 10362
+x-content-type-options: nosniff
+content-disposition: attachment; filename="bafkreicrlknrp3nmdzma7pm7oelfts3btn2bzz5v4w5jfv7k2filabhchm"
+content-security-policy: default-src 'none'; sandbox
+Content-Type: image/png
+Cache-Control: private
+
+$ cmp got.png gradient.png      # no output — the bytes are identical
+
+$ curl "$PDS/xrpc/com.atproto.sync.listBlobs?did=$DID"
+{"cursor":"bafkreicrlk…","cids":["bafkreicrlk…"]}
+			</pre>
+		</figure>
+		<section>
+			<h1>Deleting Is Reference Counting</h1>
+			<p>
+				A <strong>blob</strong> is kept alive by the records that point at it.
+				When one of those records goes away, the <strong><abbr title="Personal Data Server">PDS</abbr></strong> checks whether any other record in the same repository still refers to the file:
+			</p>
+			<blockquote>
+				<p>
+					When a record referencing blobs is deleted, the server checks if any other current records from the same repository reference the blob. If not, the blob is deleted along with the record.
+				</p>
+			</blockquote>
+			<p>
+				Two posts sharing one image, deleted one at a time:
+			</p>
+			<figure>
+				<pre>
+getBlob, with both posts:            HTTP 200
+getBlob, after deleting the first:   HTTP 200
+getBlob, after deleting the second:  {"error":"BlobNotFound","message":"Blob not found"}
+				</pre>
+			</figure>
+			<p>
+				Delete the account and every <strong>blob</strong> goes too.
+				Deactivate, suspend, or take down the account, and the <strong>blobs</strong> stop being public without being destroyed.
+				A server can also make one single <strong>blob</strong> inaccessible on its own, without touching the account.
+			</p>
+		</section>
+		<section>
+			<h1>Nobody Sweeps Up</h1>
+			<p>
+				So what happens to an upload that no record ever claims?
+			</p>
+			<p>
+				The lexicon's own description says: “The blob will be deleted if it is not referenced within a time window (eg, minutes).”
+				The specification is gentler, and says servers <em>should</em> “garbage collect” them, recommending “several hours of grace time”, “with at least one hour a firm lower bound”.
+			</p>
+			<p>
+				In the reference <strong><abbr title="Personal Data Server">PDS</abbr></strong>, as of December 2026, nothing does.
+				There is no sweeper, no cron job, and no maintenance script.
+				Searching the whole codebase for the word it uses for these files — <em>untethered</em> — turns up two places: the upload handler, and the code that writes the database row.
+				Searching for the temporary-storage key turns up those, the table definition, the migration that created it, and the tests.
+				Nothing that removes anything.
+			</p>
+			<p>
+				It shows on disk.
+				After the session above, the blob directory looked like this:
+			</p>
+			<figure>
+				<pre>
+did:plc:2hlh5k53qkwzwkswmlz422lr/bafkreicrlknrp3nmdzma7pm7oelfts3btn2bzz5v4w5jfv7k2filabhchm
+did:plc:2hlh5k53qkwzwkswmlz422lr/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka
+tempt/did:plc:2hlh5k53qkwzwkswmlz422lr/g35dmxlrvhpmoumrzjokc34p6ne5zmvcnqlytfhgck2of5oqx6hq
+tempt/did:plc:2hlh5k53qkwzwkswmlz422lr/nt5kxzvrjnpubdni6gsgmpkqbqfce4rr6qmkbgou2rtsjtbdr5qa
+tempt/did:plc:2hlh5k53qkwzwkswmlz422lr/tabx6pmiwqvnchtnbm5m33vtwnxx2dyotn6e4sbhgwzvj4mmax3a
+				</pre>
+			</figure>
+			<p>
+				Two permanent <strong>blobs</strong>, named by their <abbr title="Content IDentifier">CID</abbr>s.
+				And three temporary ones under <code>tempt/</code> — named by a random key, listed by nothing, downloadable by nobody, and waiting for a collector that does not exist.
+				(<code>tempt</code> is the reference implementation's own spelling.)
+			</p>
+			<p>
+				If you run a <strong><abbr title="Personal Data Server">PDS</abbr></strong>, that is disk you are paying for.
+				If you write a client, do not count on an abandoned upload disappearing — and do not count on it sticking around either.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>Limits Are Checked in Two Different Places</h1>
+		<p>
+			When you upload, the server has no idea what the file is <em>for</em>.
+			No record exists yet, so no <strong><a href="../lexicon/">lexicon</a></strong> is in play.
+			The specification spells out the consequence:
+		</p>
+		<blockquote>
+			<p>
+				Note that the server does not know the intended Lexicon when receiving an upload, so can only apply generic blob limits and restrictions at initial upload time, and then enforce Lexicon-defined limits later when the record is created.
+			</p>
+		</blockquote>
+		<p>
+			So there are two checks, at two different moments, with two different error messages.
+		</p>
+		<figure>
+			<table>
+				<thead>
+					<tr>
+						<th>When</th>
+						<th>Who decides</th>
+						<th>What is checked</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<td><code>uploadBlob</code></td>
+						<td>the server operator</td>
+						<td>maximum size, storage quota, rate limits, any local policy</td>
+					</tr>
+					<tr>
+						<td>the record write</td>
+						<td>the lexicon</td>
+						<td><code>accept</code> (allowed <abbr title="Multipurpose Internet Mail Extensions">MIME</abbr> types) and <code>maxSize</code></td>
+					</tr>
+				</tbody>
+			</table>
+		</figure>
+		<p>
+			The <strong>lexicon</strong> side is the <code>blob</code> type's own two fields.
+			<code>accept</code> is a list of <abbr title="Multipurpose Internet Mail Extensions">MIME</abbr> types, where each one may end in <code>*</code> — <code>image/*</code>, or <code>*/*</code> for anything.
+			(Partial globs like <code>text/ht*</code> are not allowed, and neither is a bare <code>*</code>.)
+			<code>maxSize</code> is a number of bytes.
+		</p>
+		<p>
+			Here is what Bluesky's own <strong>lexicons</strong> ask for:
+		</p>
+		<figure>
+			<table>
+				<thead>
+					<tr>
+						<th>Field</th>
+						<th><code>accept</code></th>
+						<th><code>maxSize</code></th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr><td><code>app.bsky.actor.profile</code> → <code>avatar</code></td><td><code>image/png</code>, <code>image/jpeg</code></td><td>1,000,000</td></tr>
+					<tr><td><code>app.bsky.actor.profile</code> → <code>banner</code></td><td><code>image/png</code>, <code>image/jpeg</code></td><td>1,000,000</td></tr>
+					<tr><td><code>app.bsky.embed.images</code> → <code>image</code></td><td><code>image/*</code></td><td>2,000,000</td></tr>
+					<tr><td><code>app.bsky.embed.external</code> → <code>thumb</code></td><td><code>image/*</code></td><td>1,000,000</td></tr>
+					<tr><td><code>app.bsky.embed.video</code> → <code>video</code></td><td><code>video/mp4</code></td><td>300,000,000</td></tr>
+					<tr><td><code>app.bsky.embed.video</code> → caption <code>file</code></td><td><code>text/vtt</code></td><td>20,000</td></tr>
+				</tbody>
+			</table>
+		</figure>
+		<p>
+			Each of the three ways to be too big, or the wrong type, has its own error.
+			A 1,921,013 byte <abbr title="Portable Network Graphics">PNG</abbr> uploads fine, and then fails at the record:
+		</p>
+		<figure>
+			<pre>
+{"error":"InvalidRequest",
+ "message":"Invalid app.bsky.actor.profile record: blob too big (maximum 1000000, got 1921013) at $.record.avatar"}
+			</pre>
+		</figure>
+		<p>
+			A text file uploads fine, and then fails the <code>accept</code> list:
+		</p>
+		<figure>
+			<pre>
+{"error":"InvalidRequest",
+ "message":"Invalid app.bsky.actor.profile record: Expected one of \"image/png\" or \"image/jpeg\" (got \"text/plain\") at $.record.avatar.mimeType"}
+			</pre>
+		</figure>
+		<p>
+			And a file over the <em>server's</em> limit never gets that far:
+		</p>
+		<figure>
+			<pre>
+$ curl -X POST "$PDS/xrpc/com.atproto.repo.uploadBlob" … --data-binary @huge.bin
+{"error":"PayloadTooLarge","message":"request entity too large"}
+			</pre>
+		</figure>
+		<p>
+			<strong>The two limits do not have to agree, and often do not.</strong>
+			The reference <strong><abbr title="Personal Data Server">PDS</abbr></strong>'s built-in default is 5 megabytes — while <code>app.bsky.embed.video</code> asks for up to 300.
+			The official self-hosting installer papers over the gap by setting <code>PDS_BLOB_UPLOAD_LIMIT=314572800</code> (300 <abbr title="mebibytes">MiB</abbr>) in the <code>.env</code> file it writes.
+			A <strong><abbr title="Personal Data Server">PDS</abbr></strong> started any other way keeps the 5 megabyte default, and video uploads fail on it for reasons no <strong>lexicon</strong> explains.
+		</p>
+		<p>
+			The specification's advice to operators is to lean on quotas rather than per-file caps, for exactly this reason:
+		</p>
+		<blockquote>
+			<p>
+				Server operators should be aware that limits and other restrictions may impact functionality with existing and future applications. To maximize interoperability, operators are recommended to prefer limits on overall account resource consumption (eg, "total blob size" quota, not "per blob" size limits).
+			</p>
+		</blockquote>
+		<p>
+			There is one more limit worth knowing, and it is not in any <strong>lexicon</strong>: the reference <strong><abbr title="Personal Data Server">PDS</abbr></strong> rate-limits <code>uploadBlob</code> to <strong>1000 uploads per account per day</strong>.
+		</p>
+		<p>
+			Finally, two edge cases.
+			The empty <strong>blob</strong> — zero bytes — is valid, and uploads happily:
+		</p>
+		<figure>
+			<pre>
+{"blob":{"$type":"blob","ref":{"$link":"bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku"},"mimeType":"text/plain","size":0}}
+			</pre>
+		</figure>
+		<p>
+			(The specification: “The empty blob (zero bytes) is generally valid, though it may be disallowed by individual Lexicons/applications.”)
+			And a <strong>lexicon</strong> can never put a <code>blob</code> inside a <code>union</code> — the specification forbids it.
+		</p>
+	</section>
+	<section>
+		<h1>The <abbr title="Multipurpose Internet Mail Extensions">MIME</abbr> Type You Send Is Not Always the One You Get</h1>
+		<p>
+			This is the one that will bite you.
+		</p>
+		<p>
+			You send a <code>Content-Type</code> header with your upload.
+			The <strong><abbr title="Personal Data Server">PDS</abbr></strong> is allowed to disagree:
+		</p>
+		<blockquote>
+			<p>
+				Servers may sniff the blob mimetype to validate against the declared <code>Content-Type</code> header, and either return a modified mimetype in the response, or reject the upload.
+			</p>
+		</blockquote>
+		<p>
+			The reference <strong><abbr title="Personal Data Server">PDS</abbr></strong> sniffs, and the sniffed answer wins.
+			Watch — a <abbr title="Joint Photographic Experts Group">JPEG</abbr>, uploaded as <code>video/mp4</code>:
+		</p>
+		<figure>
+			<pre>
+$ curl -X POST "$PDS/xrpc/com.atproto.repo.uploadBlob" \
+      -H "Authorization: Bearer $JWT" \
+      -H "Content-Type: video/mp4" \
+      --data-binary @gradient.jpg
+{"blob":{"$type":"blob","ref":{"$link":"bafkreih7bopc5t42cnybobakrppmlkzjql5qqjb572fil6vtw5adjr7u7y"},"mimeType":"image/jpeg","size":1324}}
+			</pre>
+		</figure>
+		<p>
+			You said <code>video/mp4</code>.
+			You got back <code>image/jpeg</code>.
+			(If the sniffer recognises nothing — plain text, <abbr title="JavaScript Object Notation">JSON</abbr>, random bytes — your declared type is kept as-is.)
+		</p>
+		<p>
+			Now the trap.
+			When the record is written, the <strong><abbr title="Personal Data Server">PDS</abbr></strong> compares the <code>mimeType</code> and <code>size</code> in your record against what it actually stored, and refuses the write if either is wrong:
+		</p>
+		<figure>
+			<pre>
+{"error":"InvalidMimeType",
+ "message":"Referenced Mimetype does not match stored blob. Expected: image/jpeg, Got: image/png"}
+
+{"error":"InvalidSize",
+ "message":"Referenced Size does not match stored blob. Expected: 1324, Got: 9999"}
+			</pre>
+		</figure>
+		<p>
+			<mark>So: take the <code>blob</code> object that <code>uploadBlob</code> returned, and put it into your record <em>exactly as it came back</em>.
+			Do not build your own from the <code>Content-Type</code> you sent and the file size you measured.
+			Most of the time it will be identical — and the times it is not are the times your write fails.</mark>
+		</p>
+		<p>
+			One more wrinkle, for the thorough.
+			That check only runs while the <strong>blob</strong> is still temporary — that is, on its <em>first</em> reference.
+			Once a <strong>blob</strong> is permanent, a later record can claim a <code>mimeType</code> that does not match what is stored, and the write succeeds, with <code>"validationStatus": "valid"</code>.
+			I referenced a stored-as-<code>image/png</code> <strong>blob</strong> a second time as <code>image/jpeg</code>, and the <strong><abbr title="Personal Data Server">PDS</abbr></strong> said yes.
+		</p>
+		<p>
+			Which is a long way of saying what the specification says in one line: “The MIME type is somewhat more subjective: it is possible for the same bytes to be valid for multiple MIME types.”
+			The <abbr title="Content IDentifier">CID</abbr> and the size are facts.
+			The <abbr title="Multipurpose Internet Mail Extensions">MIME</abbr> type is an opinion.
+		</p>
+	</section>
+	<section>
+		<h1>Downloading a Blob</h1>
+		<p>
+			<code>com.atproto.sync.getBlob</code> takes a <strong><abbr title="decentralized identifier">DID</abbr></strong> and a <abbr title="Content IDentifier">CID</abbr>, and needs no authentication:
+		</p>
+		<figure>
+			<pre>
+$ curl -L -o avatar.jpg \
+    'https://puffball.us-east.host.bsky.network/xrpc/com.atproto.sync.getBlob?did=did:plc:z72i7hdynmk6r22z27h6tvur&amp;cid=bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka'
+
+$ ls -l avatar.jpg
+-rw-r--r--  1 reiver  wheel  256555 Dec 22 05:37 avatar.jpg
+			</pre>
+		</figure>
+		<p>
+			<strong>Note the <code>-L</code>.</strong>
+			It is not optional, and leaving it out is a very easy mistake to make.
+			Bluesky's own <strong><abbr title="Personal Data Server">PDS</abbr></strong>es do not serve the bytes — they answer <code>307</code> and hand you a signed, 60-second <abbr title="Uniform Resource Locator">URL</abbr> into their object store:
+		</p>
+		<figure>
+			<pre>
+HTTP/2 307
+location: https://puffball-us-east-host-bsky-network-public.…r2.cloudflarestorage.com/blocks/did%3Aplc%3Az72i7hdynmk6r22z27h6tvur/bafkreihwihm6…?X-Amz-Algorithm=AWS4-HMAC-SHA256&amp;X-Amz-Expires=60&amp;…
+cache-control: no-store
+ratelimit-policy: 3000;w=300
+			</pre>
+		</figure>
+		<p>
+			Without <code>-L</code> you get a zero byte file and no error:
+		</p>
+		<figure>
+			<pre>
+$ curl -o avatar.jpg '…/xrpc/com.atproto.sync.getBlob?did=…&amp;cid=…'
+
+$ ls -l avatar.jpg
+-rw-r--r--  1 reiver  wheel  0 Dec 22 05:37 avatar.jpg
+			</pre>
+		</figure>
+		<p>
+			A <strong><abbr title="Personal Data Server">PDS</abbr></strong> run without that option on — most of them — simply sends you the bytes with a <code>200</code>.
+			Your client has to handle both.
+		</p>
+		<p>
+			There are two errors worth knowing by name:
+		</p>
+		<figure>
+			<pre>
+# this server does not host this account at all
+{"error":"RepoNotFound","message":"Could not find repo for DID: did:plc:z72i7hdynmk6r22z27h6tvur"}
+
+# this account does not have that blob
+{"error":"BlobNotFound","message":"Blob not found"}
+			</pre>
+		</figure>
+		<p>
+			There is no third answer for “that <strong>blob</strong> exists here, but it belongs to somebody else”.
+			Ask the wrong account for a real <abbr title="Content IDentifier">CID</abbr> and you get <code>BlobNotFound</code>, the same as for a <abbr title="Content IDentifier">CID</abbr> that nobody has ever uploaded.
+			(The exact <code>message</code> text varies between implementations — it is the <code>error</code> name that is part of the protocol.)
+		</p>
+		<p>
+			The <strong>lexicon</strong> also declares <code>RepoTakendown</code>, <code>RepoSuspended</code>, and <code>RepoDeactivated</code> — the account-level reasons a file that exists will not be handed over.
+		</p>
+		<section>
+			<h1>Do Not Point a Browser at It</h1>
+			<p>
+				<code>getBlob</code> serves whatever a user uploaded.
+				That makes it a hostile endpoint by construction, and the specification does not hedge:
+			</p>
+			<blockquote>
+				<p>
+					It is effectively mandatory to enable a Content Security Policy for the <code>getBlob</code> endpoint. It is effectively not supported to dynamically serve assets directly out of blob storage (the <code>getBlob</code> endpoint) directly to browsers and web applications. Applications must proxy blobs, files, and assets through an independent CDN, proxy, or other web service before serving to browsers and web agents.
+				</p>
+			</blockquote>
+			<p>
+				The reference <strong><abbr title="Personal Data Server">PDS</abbr></strong> sends three headers, and the comments in its source say why:
+			</p>
+			<figure>
+				<pre>
+x-content-type-options: nosniff
+content-security-policy: default-src 'none'; sandbox
+content-disposition: attachment; filename="bafkrei…"
+				</pre>
+			</figure>
+			<p>
+				The first stops the browser guessing a type.
+				The second stops anything in the file running.
+				The third forces a download instead of a render — because even with scripts disabled, an uploaded <abbr title="HyperText Markup Language">HTML</abbr> file full of links is still an attack.
+			</p>
+			<p>
+				Different implementations draw the line in slightly different places.
+				<code>blacksky.app</code>, which runs the Rust <code>rsky</code> <strong><abbr title="Personal Data Server">PDS</abbr></strong>, sends the <abbr title="Content Security Policy">CSP</abbr> and <code>nosniff</code> headers, and does not send <code>content-disposition</code>:
+			</p>
+			<figure>
+				<pre>
+HTTP/2 200
+content-security-policy: default-src 'none'; sandbox
+content-type: image/jpeg
+x-content-type-options: nosniff
+x-frame-options: SAMEORIGIN
+x-pds-backend: rsky
+content-length: 69829
+				</pre>
+			</figure>
+			<p>
+				Two other things the specification raises here.
+				<strong><abbr title="Personal Data Server">PDS</abbr></strong>es “should not directly implement media resizing or transcoding” — parsing media is where the memory-safety bugs live.
+				And uploaded files carry metadata: “EXIF metadata in JPEG image files may contain GPS coordinates.”
+				Nothing in the protocol strips it today, and the specification lists fixing that as an open problem.
+			</p>
+		</section>
+	</section>
+	<section>
+		<h1>Listing an Account's Blobs</h1>
+		<p>
+			<code>com.atproto.sync.listBlobs</code> gives you the <abbr title="Content IDentifier">CID</abbr>s, up to 1000 at a time (500 by default), with a cursor:
+		</p>
+		<figure>
+			<pre>
+$ curl 'https://puffball.us-east.host.bsky.network/xrpc/com.atproto.sync.listBlobs?did=did:plc:z72i7hdynmk6r22z27h6tvur&amp;limit=5'
+{"cursor":"bafkreia3pkycb6fzllp6rqh4qb4uoaqhrwtvxfhgdtcedobshrypoxbfzy",
+ "cids":["bafkreia2z7vm5iuxqtf76p6vqsxcwj5x6pqyu3s75j3xhaezyadxerw7fi",
+         "bafkreia3bvbbfumwednjjm76ytzbrumunzjedz3o6ra4mdpgl4e5fiduxy",
+         "bafkreia3hgpr344kcirbug2rnafanc4gzlpurrbrba5ilwpqdz5tk67toi",
+         "bafkreia3oi4qw2yvsudn7wfjkjn4u3dktqc7wtu352tkoy2e6mrjtukx2y",
+         "bafkreia3pkycb6fzllp6rqh4qb4uoaqhrwtvxfhgdtcedobshrypoxbfzy"]}
+			</pre>
+		</figure>
+		<p>
+			(The output has been re-wrapped to fit.)
+			Two things to notice:
+		</p>
+		<ul>
+			<li>
+				<strong>The order is by <abbr title="Content IDentifier">CID</abbr>, not by time.</strong>
+				Look at the list — <code>bafkreia2…</code>, <code>bafkreia3…</code>, <code>bafkreia3…</code>.
+				That is alphabetical, which means it is effectively random.
+				The cursor is just the last <abbr title="Content IDentifier">CID</abbr> on the page.
+				If you want the newest <strong>blobs</strong>, this is not the call.
+			</li>
+			<li>
+				<strong>Only referenced <strong>blobs</strong> appear.</strong>
+				Temporary uploads are excluded, by the specification and in practice.
+			</li>
+		</ul>
+		<p>
+			The <code>since</code> parameter takes a repository revision (a <code>tid</code>), and gives you the <strong>blobs</strong> belonging to records written after it — which is how an incremental backup avoids re-downloading everything.
+		</p>
+		<p>
+			There is also <code>com.atproto.repo.listMissingBlobs</code>, which goes the other way: records that refer to a <strong>blob</strong> the server does not have.
+			It exists because that situation is normal, not broken.
+			The specification lists the causes — “during a bulk repository import or account migration; data loss; or content deletion/removal for policy reasons”.
+			When you move an account between servers, the records arrive in one shot and the files follow one at a time; <code>listMissingBlobs</code> is your to-do list.
+		</p>
+	</section>
+	<section>
+		<h1>The <abbr title="Content Delivery Network">CDN</abbr> Is Not the Blob</h1>
+		<p>
+			Almost nothing you see in a client comes from <code>getBlob</code>.
+			The specification expects this:
+		</p>
+		<blockquote>
+			<p>
+				Blobs are authoritatively stored by the account's PDS instance, but views are commonly served by CDNs associated with individual applications ("AppViews"), to reduce traffic on the PDS. CDNs may serve transformed (resized, transcoded, etc) versions of the original blob.
+			</p>
+		</blockquote>
+		<p>
+			Ask Bluesky's <strong><a href="../service/appview/">AppView</a></strong> for a profile and you get a <abbr title="Content Delivery Network">CDN</abbr> <abbr title="Uniform Resource Locator">URL</abbr>, with the <strong>blob</strong>'s <abbr title="Content IDentifier">CID</abbr> right there in the path, and the word <code>plain</code> in it:
+		</p>
+		<figure>
+			<pre>
+$ curl 'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=bsky.app'
+…
+"avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka"
+…
+			</pre>
+		</figure>
+		<p>
+			Fetch it, and compare it to the actual <strong>blob</strong>:
+		</p>
+		<figure>
+			<table>
+				<thead>
+					<tr>
+						<th></th>
+						<th><code>getBlob</code> (the blob)</th>
+						<th><code>cdn.bsky.app</code> (the view)</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr><td>size</td><td>256,555 bytes</td><td>12,660 bytes</td></tr>
+					<tr><td>format</td><td><abbr title="Joint Photographic Experts Group">JPEG</abbr></td><td>WebP</td></tr>
+					<tr><td>dimensions</td><td>1023 × 1023</td><td>1000 × 1000</td></tr>
+					<tr><td><abbr title="Content IDentifier">CID</abbr> of those bytes</td><td><code>bafkreihwihm6kpd…</code></td><td><code>bafkreialv2nkvtc…</code></td></tr>
+				</tbody>
+			</table>
+		</figure>
+		<p>
+			<mark>The <abbr title="Content Delivery Network">CDN</abbr> <abbr title="Uniform Resource Locator">URL</abbr> contains a <abbr title="Content IDentifier">CID</abbr>, but it does not serve that <abbr title="Content IDentifier">CID</abbr>.
+			It is a different file, with a different format, different dimensions, and a different hash.
+			Nothing you fetch from a <abbr title="Content Delivery Network">CDN</abbr> is verifiable.</mark>
+		</p>
+		<p>
+			That is a fine trade for drawing an avatar at 48 pixels.
+			It is not a backup, it is not evidence, and it is not what the account's author uploaded.
+			For any of those, go to the <strong><abbr title="Personal Data Server">PDS</abbr></strong>.
+		</p>
+	</section>
+	<section>
+		<h1>The Legacy Format</h1>
+		<p>
+			Old records in the wild carry <strong>blob references</strong> in an earlier shape:
+		</p>
+		<figure>
+			<pre>
+{
+  "cid": "bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka",
+  "mimeType": "image/jpeg"
+}
+			</pre>
+		</figure>
+		<p>
+			No <code>$type</code>.
+			No <code>size</code>.
+			And <code>cid</code> is a plain <em>string</em>, not a <code>$link</code>.
+			The missing <code>$type</code> is the real problem: without it, the schema-agnostic trick above does not work, and you can only find these by knowing the <strong>lexicon</strong> in advance.
+		</p>
+		<p>
+			The rule is: read them, never write them.
+			The reference <strong><abbr title="Personal Data Server">PDS</abbr></strong> enforces that — try to create a record containing one and it answers <code>Legacy blobs are not allowed (bafkrei…)</code>.
+		</p>
+		<p>
+			The data model specification has a neat trick for handling them safely, which is worth stealing:
+		</p>
+		<blockquote>
+			<p>
+				When working with the deprecated/legacy "blob" format, it is recommend to store in the same internal representation as regular "blob" references, but to set the <code>size</code> to a negative value. This field should be checked when re-serializing to ensure proper round-trip behavior and avoid ever encoding a negative <code>size</code> value in the normal object format.
+			</p>
+		</blockquote>
+		<p>
+			One type in your code, and an impossible value that makes it impossible to accidentally write the wrong format back out.
+		</p>
+	</section>
+	<section>
+		<h1>Permission to Upload</h1>
+		<p>
+			Under <strong><abbr title="Open Authorization">OAuth</abbr></strong>, <code>blob</code> is one of the six resource types an app can ask for, alongside <code>repo</code>, <code>rpc</code>, <code>space</code>, <code>identity</code>, and <code>account</code>.
+			It takes one parameter, <code>accept</code> — the same <abbr title="Multipurpose Internet Mail Extensions">MIME</abbr> glob syntax as the <strong>lexicon</strong> field:
+		</p>
+		<figure>
+			<pre>
+blob:*/*                                  # upload anything
+blob?accept=video/*&amp;accept=text/html      # upload video, or HTML
+			</pre>
+		</figure>
+		<p>
+			Note that an app must ask for this itself — the specification says <code>blob</code> permissions “can not be included in permission sets”.
+			The <strong><abbr title="Personal Data Server">PDS</abbr></strong> checks the request's <code>Content-Type</code> against the granted <code>accept</code> list before it reads a single byte.
+		</p>
+	</section>
+	<section>
+		<h1>Example Code</h1>
+		<p>
+			Here is a Go program that takes a handle, finds the account's <strong><abbr title="Personal Data Server">PDS</abbr></strong>, lists every <strong>blob</strong> it has, downloads each one, and recomputes the <abbr title="Content IDentifier">CID</abbr> from the bytes to check that it matches.
+		</p>
+		<p>
+			It uses only the standard library.
+			No <strong><abbr title="AT-Protocol">ATProto</abbr></strong> library, no <abbr title="Content IDentifier">CID</abbr> library, no multihash library — because for <strong>blobs</strong> you do not need one.
+		</p>
+		<figure>
+			<pre>
+<code>package main
+
+import (
+	"crypto/sha256"
+	"encoding/base32"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+)
+
+// A blob CID is CID version 1 (0x01), codec "raw" (0x55),
+// hash SHA-256 (0x12) of length 32 bytes (0x20) — and then the hash.
+var blobCIDPrefix = []byte{0x01, 0x55, 0x12, 0x20}
+
+// CIDs are written in lower-case base32, with no padding, and a leading "b".
+var base32Encoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+
+func blobCID(data []byte) string {
+	sum := sha256.Sum256(data)
+	return "b" + base32Encoding.EncodeToString(append(blobCIDPrefix, sum[:]...))
+}
+
+func getJSON(uri string, result any) error {
+	resp, err := http.Get(uri)
+	if nil != err {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if http.StatusOK != resp.StatusCode {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("%s: %s %s", uri, resp.Status, strings.TrimSpace(string(body)))
+	}
+
+	return json.NewDecoder(resp.Body).Decode(result)
+}
+
+func main() {
+	if 2 != len(os.Args) {
+		fmt.Fprintln(os.Stderr, "usage: blobcheck &lt;handle-or-did&gt;")
+		os.Exit(1)
+	}
+	who := os.Args[1]
+
+	// Step 1 — the handle to a DID. (A DID is used as-is.)
+	did := who
+	if !strings.HasPrefix(did, "did:") {
+		var result struct {
+			DID string `json:"did"`
+		}
+		query := url.Values{"handle": {who}}
+		err := getJSON("https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?"+query.Encode(), &amp;result)
+		if nil != err {
+			log.Fatal(err)
+		}
+		did = result.DID
+	}
+
+	// Step 2 — the DID to a PDS, from the DID document.
+	var didDocument struct {
+		Service []struct {
+			ID              string `json:"id"`
+			ServiceEndpoint string `json:"serviceEndpoint"`
+		} `json:"service"`
+	}
+	if err := getJSON("https://plc.directory/"+did, &amp;didDocument); nil != err {
+		log.Fatal(err)
+	}
+	var pds string
+	for _, service := range didDocument.Service {
+		if "#atproto_pds" == service.ID {
+			pds = service.ServiceEndpoint
+		}
+	}
+	if "" == pds {
+		log.Fatalf("no PDS in the DID document of %s", did)
+	}
+
+	fmt.Println("did:", did)
+	fmt.Println("pds:", pds)
+	fmt.Println()
+
+	// Step 3 — list the blobs, a page at a time.
+	var cursor string
+	var total, matched int
+	for {
+		query := url.Values{"did": {did}, "limit": {"100"}}
+		if "" != cursor {
+			query.Set("cursor", cursor)
+		}
+
+		var page struct {
+			Cursor string   `json:"cursor"`
+			CIDs   []string `json:"cids"`
+		}
+		if err := getJSON(pds+"/xrpc/com.atproto.sync.listBlobs?"+query.Encode(), &amp;page); nil != err {
+			log.Fatal(err)
+		}
+		if 0 == len(page.CIDs) {
+			break
+		}
+
+		// Step 4 — download each blob, and check its CID against its bytes.
+		for _, cid := range page.CIDs {
+			query := url.Values{"did": {did}, "cid": {cid}}
+			resp, err := http.Get(pds + "/xrpc/com.atproto.sync.getBlob?" + query.Encode())
+			if nil != err {
+				log.Fatal(err)
+			}
+			data, err := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if nil != err {
+				log.Fatal(err)
+			}
+
+			total++
+			verdict := "MISMATCH"
+			if cid == blobCID(data) {
+				verdict = "ok"
+				matched++
+			}
+
+			fmt.Printf("%-8s %9d  %-24s %s\n", verdict, len(data), resp.Header.Get("Content-Type"), cid)
+		}
+
+		cursor = page.Cursor
+		if "" == cursor {
+			break
+		}
+	}
+
+	fmt.Println()
+	fmt.Printf("%d of %d blobs match their CID\n", matched, total)
+}</code>
+			</pre>
+		</figure>
+		<p>
+			Running it, on December 22nd, 2026:
+		</p>
+		<figure>
+			<pre>
+$ ./blobcheck reiver.blacksky.team
+did: did:plc:scewmn2pl3oz36mxme2b6czz
+pds: https://blacksky.app
+
+ok          612061  image/jpeg               bafkreia2jw3tcaby7urrv5np2incpw6jqt3yfj76dy7qbnjwzq5aambg6i
+ok          189976  image/jpeg               bafkreia3ohmyizoambczy5twtmihycpslld5n5qbpauin7rryz3deb6uem
+ok            4791  image/png                bafkreia5tirurlw4h5t5jvufs36atkhmugdusxp4oizzgpyy4ha3trmkeu
+ok          240328  image/jpeg               bafkreiaa3keuh2ezv2hjfy7aaieexpfb5pptwrv7hcp4c4dtxft457cycq
+ok          135689  image/jpeg               bafkreiabidwwsao57t6pmyrfu423uqu67bbczgesq2jwppp53kij3s5ch4
+
+130 of 130 blobs match their CID
+			</pre>
+		</figure>
+		<p>
+			(The output has been trimmed — it printed one line per <strong>blob</strong>.)
+			And against a Bluesky-hosted account:
+		</p>
+		<figure>
+			<pre>
+$ ./blobcheck bsky.app
+did: did:plc:z72i7hdynmk6r22z27h6tvur
+pds: https://puffball.us-east.host.bsky.network
+
+ok          464948  image/jpeg               bafkreia2z7vm5iuxqtf76p6vqsxcwj5x6pqyu3s75j3xhaezyadxerw7fi
+ok           87700  image/jpeg               bafkreia3bvbbfumwednjjm76ytzbrumunzjedz3o6ra4mdpgl4e5fiduxy
+ok          791885  image/jpeg               bafkreia3hgpr344kcirbug2rnafanc4gzlpurrbrba5ilwpqdz5tk67toi
+…
+ok         3889332  video/mp4                bafkreiapzmyzxc72yow7zhko4fgykat7ppbcvnz4wv7okwcwnesbasy5um
+…
+
+308 of 308 blobs match their CID
+			</pre>
+		</figure>
+		<p>
+			(Trimmed again — the <code>video/mp4</code> line is a 3.9 megabyte video, sitting in the same list as the avatars.)
+			A few notes:
+		</p>
+		<ul>
+			<li>
+				The same program works against both servers, even though one answers <code>200</code> and the other answers <code>307</code>.
+				Go's <abbr title="HyperText Transfer Protocol">HTTP</abbr> client follows the redirect on its own.
+			</li>
+			<li>
+				Nothing here is <strong><abbr title="AT-Protocol">ATProto</abbr></strong>-specific except the three <strong><a href="../xrpc/">XRPC</a></strong> calls.
+				The <abbr title="Content IDentifier">CID</abbr> check is four bytes and a <abbr title="Secure Hash Algorithm 256">SHA-256</abbr>.
+			</li>
+			<li>
+				It reads whole files into memory, which is fine for avatars and wrong for video.
+				In real code, hash as you stream.
+			</li>
+			<li>
+				Resolving the handle and the <strong><abbr title="decentralized identifier">DID</abbr></strong> is done the short way here.
+				For the proper versions, see
+				<a href="../how-to/resolve-handle-to-did/">How-To Resolve an <abbr title="AT-Protocol">ATProto</abbr> Handle to a <abbr title="decentralized identifier">DID</abbr></a>
+				and
+				<a href="../how-to/resolve-did-to-pds/">How-To Resolve an <abbr title="AT-Protocol">ATProto</abbr> <abbr title="decentralized identifier">DID</abbr> to a <abbr title="Personal Data Server">PDS</abbr></a>.
+			</li>
+		</ul>
+	</section>
+	<section>
+		<h1>Trying It Yourself</h1>
+		<p>
+			Everything in the “Life of a Blob” section was run against a real <strong><abbr title="Personal Data Server">PDS</abbr></strong> on a laptop, with its own private <strong><abbr title="decentralized identifier">DID</abbr></strong> directory, so that nothing touched the public network.
+		</p>
+		<figure>
+			<pre>
+$ npm install @atproto/pds @did-plc/server @atproto/crypto
+			</pre>
+		</figure>
+		<p>
+			(Recent versions of <code>npm</code> block install scripts by default, and the <strong><abbr title="Personal Data Server">PDS</abbr></strong> needs one to build its <abbr title="Structured Query Language">SQL</abbr>ite driver.
+			If it will not start, run <code>npm install-scripts approve better-sqlite3</code> and <code>npm rebuild better-sqlite3</code>.)
+		</p>
+		<p>
+			Start a <strong><abbr title="decentralized identifier">DID</abbr>-PLC</strong> directory with an in-memory database, and a <strong><abbr title="Personal Data Server">PDS</abbr></strong> pointed at it:
+		</p>
+		<figure>
+			<pre>
+<code>import fs from 'node:fs/promises'
+import { PlcServer, Database as PlcDb } from '@did-plc/server'
+import { PDS } from '@atproto/pds'
+import { Secp256k1Keypair } from '@atproto/crypto'
+
+await fs.mkdir('./data', { recursive: true })
+await fs.mkdir('./blobs', { recursive: true })
+
+const plc = PlcServer.create({ db: PlcDb.mock(), port: 2582 })
+await plc.start()
+
+const rotationKey = await Secp256k1Keypair.create({ exportable: true })
+
+const pds = await PDS.fromEnv({
+  devMode: true,
+  port: 2583,
+  hostname: 'localhost',
+  dataDirectory: './data',
+  blobstoreDiskLocation: './blobs',
+  adminPassword: 'admin-pass',
+  jwtSecret: 'jwt-secret-jwt-secret-jwt-secret',
+  plcRotationKeyK256PrivateKeyHex: Buffer.from(await rotationKey.export()).toString('hex'),
+  didPlcUrl: 'http://localhost:2582',
+  serviceHandleDomains: ['.test'],
+  inviteRequired: false,
+  disableSsrfProtection: true,
+})
+await pds.start()
+
+console.log('PLC on http://localhost:2582')
+console.log('PDS on http://localhost:2583')</code>
+			</pre>
+		</figure>
+		<p>
+			Then make an account, and you have a <code>$JWT</code> and a <code>$DID</code> to play with:
+		</p>
+		<figure>
+			<pre>
+$ curl -X POST http://localhost:2583/xrpc/com.atproto.server.createAccount \
+      -H 'Content-Type: application/json' \
+      -d '{"handle":"alice.test","email":"alice@example.com","password":"hunter2hunter2"}'
+{"handle":"alice.test","did":"did:plc:cvx7hdn3f7puojzam5es3zce","accessJwt":"…", …}
+			</pre>
+		</figure>
+		<p>
+			Upload the <code>hello.txt</code> from earlier, and watch a server that has never heard of it arrive at the same name:
+		</p>
+		<figure>
+			<pre>
+$ curl -X POST http://localhost:2583/xrpc/com.atproto.repo.uploadBlob \
+      -H "Authorization: Bearer $JWT" -H 'Content-Type: text/plain' \
+      --data-binary @hello.txt
+{"blob":{"$type":"blob","ref":{"$link":"bafkreihm64a7oj6z4llxysvetldpxpgjs4tyvsqbbpo65olbyegpktkdli"},"mimeType":"text/plain","size":13}}
+			</pre>
+		</figure>
+		<p>
+			A local <strong><abbr title="decentralized identifier">DID</abbr></strong> directory matters here.
+			Point a test <strong><abbr title="Personal Data Server">PDS</abbr></strong> at the real <code>plc.directory</code> and every account you make leaves a permanent, public record pointing at a server nobody can reach.
+		</p>
+	</section>
+	<section>
+		<h1>Summary</h1>
+		<p>
+			An <strong><abbr title="AT-Protocol">ATProto</abbr></strong> <strong><abbr title="Binary Large OBject">BLOB</abbr></strong>:
+		</p>
+		<ol>
+			<li>is a file — an image, a video, an audio clip, or any bytes at all — stored <em>beside</em> a repository, never inside it,</li>
+			<li>is named by its <abbr title="Content IDentifier">CID</abbr>: <abbr title="Secure Hash Algorithm 256">SHA-256</abbr> of the bytes, codec <code>raw</code>, which is why they all start with <code>bafkrei</code> — and which you can check with <code>shasum</code>,</li>
+			<li>is referred to from a record by a <code>{"$type": "blob", "ref", "mimeType", "size"}</code> object, which can be found without knowing the <strong>lexicon</strong>,</li>
+			<li>belongs to one account — the same <abbr title="Content IDentifier">CID</abbr> on two servers is two separate files, and you always need the <strong><abbr title="decentralized identifier">DID</abbr></strong> to fetch one,</li>
+			<li>is uploaded first and referenced second, and is invisible and deletable until some record claims it,</li>
+			<li>is deleted when the last record pointing at it is deleted,</li>
+			<li>is limited twice — by the server at upload, and by the <strong>lexicon</strong>'s <code>accept</code> and <code>maxSize</code> at the record write,</li>
+			<li>may come back from <code>uploadBlob</code> with a <code>mimeType</code> you did not send, so put the returned object in your record verbatim,</li>
+			<li>is not in a <abbr title="Content Addressable aRchive">CAR</abbr> export and not on the firehose, and</li>
+			<li>is not what a <abbr title="Content Delivery Network">CDN</abbr> serves you, even when the <abbr title="Content IDentifier">CID</abbr> is in the <abbr title="Uniform Resource Locator">URL</abbr>.</li>
+		</ol>
+		<p>
+			(For more assumptions like these that break code, see: <a href="../falsehoods-programmers-believe/">Falsehoods Programmers Believe About <abbr title="AT-Protocol">ATProto</abbr></a>.)
+		</p>
+	</section>
+	<section>
+		<h1>See Also</h1>
+		<ul>
+			<li><a href="../record/"><abbr title="AT-Protocol">ATProto</abbr> Record</a></li>
+			<li><a href="../lexicon/"><abbr title="AT-Protocol">ATProto</abbr> Lexicon</a></li>
+			<li><a href="../xrpc/">XRPC</a></li>
+			<li><a href="../service/pds/"><abbr title="AT-Protocol">ATProto</abbr> Personal Data Server (<abbr title="Personal Data Server">PDS</abbr>)</a></li>
+			<li><a href="../how-to/backup-pds/">How-To Backup an <abbr title="AT-Protocol">ATProto</abbr> <abbr title="Personal Data Server">PDS</abbr></a></li>
+			<li><a href="../falsehoods-programmers-believe/">Falsehoods Programmers Believe About <abbr title="AT-Protocol">ATProto</abbr></a></li>
+		</ul>
+	</section>
+	<section>
+		<h1>Sources</h1>
+		<ul>
+			<li><a href="https://atproto.com/specs/blob">AT Protocol: Blobs</a> — the blob specification: metadata, lifecycle, guidelines, security</li>
+			<li><a href="https://atproto.com/specs/data-model">AT Protocol: Data Model</a> — the <code>blob</code> node's four fields, the legacy format, the blessed <abbr title="Content IDentifier">CID</abbr> types</li>
+			<li><a href="https://atproto.com/specs/lexicon">AT Protocol: Lexicon</a> — the <code>blob</code> type's <code>accept</code> and <code>maxSize</code></li>
+			<li><a href="https://atproto.com/specs/permission">AT Protocol: Permissions</a> — the <code>blob</code> <abbr title="Open Authorization">OAuth</abbr> resource</li>
+			<li><a href="https://atproto.com/specs/repository">AT Protocol: Repository</a> — blobs are not in the repository, and not in a <abbr title="Content Addressable aRchive">CAR</abbr> file</li>
+			<li><a href="https://atproto.com/specs/sync">AT Protocol: Sync</a> — the deprecated <code>blobs</code> field on <code>#commit</code></li>
+			<li><a href="https://dasl.ing/cid.html">DASL: CID</a> — the <abbr title="Content IDentifier">CID</abbr> format <strong><abbr title="AT-Protocol">ATProto</abbr></strong> follows</li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/repo/uploadBlob.json"><code>com.atproto.repo.uploadBlob</code> lexicon</a></li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/sync/getBlob.json"><code>com.atproto.sync.getBlob</code> lexicon</a></li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/sync/listBlobs.json"><code>com.atproto.sync.listBlobs</code> lexicon</a></li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/lexicons/com/atproto/repo/listMissingBlobs.json"><code>com.atproto.repo.listMissingBlobs</code> lexicon</a></li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/actor-store/blob/transactor.ts"><code>transactor.ts</code></a> — the sniffer, “untethered” blobs, <code>verifyBlob</code>, and the reference counting</li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/actor-store/blob/reader.ts"><code>reader.ts</code></a> — <code>listBlobs</code> ordered by <abbr title="Content IDentifier">CID</abbr></li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/api/com/atproto/sync/getBlob.ts"><code>getBlob.ts</code></a> — the security headers, and the <code>307</code> to a presigned <abbr title="Uniform Resource Locator">URL</abbr></li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/repo/prepare.ts"><code>prepare.ts</code></a> — “Legacy blobs are not allowed”</li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/config/config.ts"><code>config.ts</code></a> — the 5 megabyte <code>blobUploadLimit</code> default</li>
+			<li><a href="https://github.com/bluesky-social/pds/blob/main/installer.sh"><code>installer.sh</code></a> — where <code>PDS_BLOB_UPLOAD_LIMIT=314572800</code> comes from</li>
+			<li><a href="https://github.com/bluesky-social/bsky/tree/main/lexicons/app/bsky">the <code>app.bsky</code> lexicons</a> — the real <code>accept</code> and <code>maxSize</code> values</li>
+			<li>Live requests, December 22nd, 2026: <code>getBlob</code>, <code>listBlobs</code>, and <code>getRecord</code> against <code>puffball.us-east.host.bsky.network</code> and <code>blacksky.app</code>; <code>getProfile</code> against <code>public.api.bsky.app</code>; and <code>cdn.bsky.app</code></li>
+		</ul>
+	</section>
+	<footer>
+		<include src="/open-social-web/author.html"></include>
+		<include src="../license.html"></include>
+	</footer>
+</article>
+</main>
+</body>
+</html>

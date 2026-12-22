@@ -344,12 +344,11 @@ at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.actor.profile/self
 		<p>
 			<code>ref</code> is the hash (<abbr title="Content IDentifier">CID</abbr>) of the file, <code>mimeType</code> is its type, and <code>size</code> is its length in bytes.
 			Since every blob reference has <code>"$type": "blob"</code>, software can find them without knowing the record's <strong>lexicon</strong>.
-			(To download one, use <code>com.atproto.sync.getBlob</code> on the account's <strong><abbr title="Personal Data Server">PDS</abbr></strong>.
-			See: <a href="../how-to/backup-pds/">How-To Backup an <abbr title="AT-Protocol">ATProto</abbr> <abbr title="Personal Data Server">PDS</abbr></a>.)
+			(To download one, use <code>com.atproto.sync.getBlob</code> on the account's <strong><abbr title="Personal Data Server">PDS</abbr></strong>.)
 		</p>
 		<p>
-			(Some old records use a legacy format, with just <code>cid</code> and <code>mimeType</code>.
-			Software should accept it, but never write it.)
+			There is more to it than that — <strong><abbr title="Binary Large OBject">BLOB</abbr>s</strong> are uploaded before the record exists, are invisible until a record refers to them, are deleted when the last record referring to them is deleted, and are not included in a repository export.
+			For all of that, see: <a href="../blob/"><abbr title="AT-Protocol">ATProto</abbr> <abbr title="Binary Large OBject">BLOB</abbr></a>.
 		</p>
 	</section>
 	<section>

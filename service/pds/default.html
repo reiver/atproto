@@ -293,6 +293,8 @@
 		<p>
 			The <code>uploadBlob</code> lexicon says “The blob will be deleted if it is not referenced within a time window (eg, minutes).”
 			So, upload first, then create the record soon after.
+			(In practice, <abbr title="AT-Protocol">ATProto</abbr>'s <strong><abbr title="Personal Data Server">PDS</abbr></strong> has no job that deletes them — but do not rely on that either.
+			See: <a href="../../blob/"><abbr title="AT-Protocol">ATProto</abbr> <abbr title="Binary Large OBject">BLOB</abbr></a>.)
 		</p>
 		<p>
 			A <strong><abbr title="Personal Data Server">PDS</abbr></strong> sets its own size limit — <code>blobUploadLimit</code>, in <code>describeServer</code>.
