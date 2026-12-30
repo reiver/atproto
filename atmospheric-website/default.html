@@ -694,7 +694,8 @@ release/3m2a…    routing → routing/3m2a…
 		<section>
 			<h1>Blobs Are Refcounted, And Deletion Is Immediate</h1>
 			<p>
-				<mark>A blob lives exactly as long as some current record in the repository points at it.</mark>
+				<mark>A blob lives exactly as long as some current record in the repository holds a <em>blob reference</em> to it.</mark>
+				That qualifier is doing more work than it looks like it is, and “Sharding Breaks All Of That”, below, is about what happens when it stops holding.
 			</p>
 			<p>
 				When a record is deleted, the <abbr title="Personal Data Server">PDS</abbr> checks whether any other current record in that repository still references each of its blobs.
@@ -773,7 +774,8 @@ site/self        current  →  release/3m2c…
 			</figure>
 			<p>
 				After a successful deploy, delete release records older than the newest seven.
-				The <abbr title="Personal Data Server">PDS</abbr> then frees exactly the blobs no surviving release references.
+				For a release carrying <code>entries</code>, the <abbr title="Personal Data Server">PDS</abbr> then frees exactly the blobs no surviving release references.
+				For a release carrying <code>shards</code> it frees nothing at all, which is the next section.
 			</p>
 			<p>
 				It belongs in a record rather than in a deploy tool's configuration file for a specific reason:
@@ -782,6 +784,70 @@ site/self        current  →  release/3m2c…
 			</p>
 			<p>
 				It is also the one number a <abbr title="Personal Data Server">PDS</abbr> operator will care about, since it multiplies the storage a website costs them. Putting it somewhere they can read it is the polite thing to do.
+			</p>
+		</section>
+		<section>
+			<h1>Sharding Breaks All Of That</h1>
+			<p>
+				Everything above is true of a release that carries <code>entries</code>.
+				None of it is true of a release that carries <code>shards</code>.
+			</p>
+			<p>
+				A sharded release contains no blob references at all.
+				The blob references are on the <code>manifest</code> records.
+				The release reaches them through strong references — and a strong reference is an ordinary object with a <code>uri</code> and a <code>cid</code> in it. It is not a blob reference.
+			</p>
+			<p>
+				<mark>The refcount does not see through a strong reference.</mark>
+			</p>
+			<p>
+				This is not a gap some implementation might quietly close. It is what the dereferencing step does, in both of them.
+				When a record is deleted, the <abbr title="Personal Data Server">PDS</abbr> walks the value of <em>that record</em>, collects the blob references it finds in it, and drops the registration rows for those.
+				A strong reference is a plain object, so nothing is collected from it, and the record it names is never opened.
+				The reference implementation does this in <code>deleteDereferencedBlobs</code>, over the blob references <code>enumBlobRefs</code> yields; rsky does the same thing in <code>dereference_blobs_in</code>, over the same registration table.
+			</p>
+			<p>
+				So <code>deleteRecord</code> on a sharded release deletes one record and frees <strong>zero bytes</strong>.
+				The manifests survive. Every blob the manifests name survives with them — for every version of every large site anybody has ever deployed.
+				Pruning a sharded website does nothing whatsoever, reports success, and keeps billing for it.
+			</p>
+			<p>
+				The repair belongs in the deploy tool, and it is a stricter rule than the one step 8 started with:
+			</p>
+			<blockquote>
+				<p>
+					Delete each pruned release, <strong>and every <code>manifest</code> record that no surviving release still names, and every <code>routing</code> record that neither a surviving release nor the site record still names.</strong>
+				</p>
+			</blockquote>
+			<p>
+				Which is the refcount again, reimplemented one level up, by hand, over records instead of over blobs.
+				It has to be written that way around rather than as “delete the pruned release’s own manifests”, because manifests are shared on purpose: a deploy that changes one file has no reason to rewrite the shards that file is not in, and the cheapest thing it can do is point the new release at the previous release’s manifest records. Deleting a pruned release’s manifests outright would take a live shard with it.
+			</p>
+			<p>
+				Two operational details fall out of that.
+			</p>
+			<dl>
+				<dt>The prune is no longer one write.</dt>
+				<dd>
+					<p>
+						The deletions want to be in the same <code>applyWrites</code> as the release deletion, so that a crash cannot leave a manifest alive with nothing pointing at it.
+						But the reference implementation rejects an <code>applyWrites</code> carrying more than 200 operations, so a large prune has to be split across several calls — at which point it is not atomic after all, and the tool has to be able to finish a prune it did not start.
+					</p>
+				</dd>
+
+				<dt>An orphaned manifest is invisible.</dt>
+				<dd>
+					<p>
+						Nothing points at it, nothing serves it, and it costs storage forever.
+						The only way to find one is to list the <code>manifest</code> collection and subtract the manifests the surviving releases name.
+						A deploy tool that can be interrupted needs that sweep whether or not it ever loses a race.
+					</p>
+				</dd>
+			</dl>
+			<p>
+				It is worth being plain about the shape of this, because it is the one place where the design gets a protocol guarantee for free and then loses it without saying so.
+				The refcount is a real gift, and for a site under roughly seven thousand files it is the entire retention system.
+				Past that line it becomes <em>a smaller gift that looks identical from the outside</em>, which is the more dangerous kind.
 			</p>
 		</section>
 	</section>
@@ -811,11 +877,15 @@ site/self        current  →  release/3m2c…
         routing  →  the new routing record
         swapRecord: &lt;cid of the site record read in step 2&gt;
 
-8.  deleteRecord releases older than the newest `releasesKept`.
+8.  Prune, in one applyWrites per batch of 200 operations:
+        every release older than the newest `releasesKept`,
+        every manifest no surviving release names,
+        every routing record neither a surviving release nor the site record names.
 			</code></pre>
 		</figure>
 		<p>
-			Four properties come from the protocol rather than from the tool.
+			Steps 1 through 7 get four properties from the protocol rather than from the tool.
+			Step 8 gets none of them, which is why it is the long one.
 		</p>
 		<dl>
 			<dt>Only changed bytes move.</dt>
@@ -1363,7 +1433,7 @@ at://did:plc:alice/community.blacksky.website.site/self
 		</blockquote>
 		<p>
 			From there the protocol does most of the rest by itself.
-			Blobs are refcounted, so keeping old release records is what keeps old versions alive, and retention is a number rather than a subsystem.
+			Blobs are refcounted, so keeping old release records is what keeps old versions alive, and retention is a number rather than a subsystem — until a site is large enough to shard, at which point the deploy tool inherits the bookkeeping and has to delete the manifests itself.
 			Blobs are content-addressed, so deduplication, incremental uploads, <code>ETag</code>s, subresource integrity, and tamper-evidence all arrive without anybody implementing them.
 			One small mutable record is the only moving part, so deploying and rolling back are the same three-hundred-byte write.
 		</p>
@@ -1413,6 +1483,7 @@ at://did:plc:alice/community.blacksky.website.site/self
 			<li><a href="https://atproto.com/blog/pds-customization-and-metrics">Make the PDS Your Own</a> — <code>PDS_BLOB_UPLOAD_LIMIT</code> and the 300 <abbr title="megabyte">MB</abbr> default</li>
 			<li>Live measurements against <code>bsky.social</code>, <code>porcini.us-east.host.bsky.network</code>, <code>cdn.bsky.app</code> and <code>relay1.us-west.bsky.network</code>, 2026-12-10 — the <abbr title="Content Delivery Network">CDN</abbr> response headers and the <code>listReposByCollection</code> result quoted above</li>
 			<li>Live measurements against <code>bsky.social</code> and <code>puffball.us-east.host.bsky.network</code>, 2026-12-30 — the <code>302</code> → <code>307</code> → R2 redirect chain, the response headers R2 actually returns (no <abbr title="Content Security Policy">CSP</abbr>, no <code>nosniff</code>), the <code>response-content-disposition=</code> and <code>response-cache-control=</code> presigned-<abbr title="Uniform Resource Locator">URL</abbr> parameters, and the <code>206 Partial Content</code> returned for a <code>Range</code> request</li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/actor-store/blob/transactor.ts">bluesky-social/atproto: <code>transactor.ts</code></a>, <a href="https://github.com/bluesky-social/atproto/blob/main/packages/lex/lex-data/src/blob.ts"><code>lex-data/blob.ts</code></a> and <a href="https://github.com/blacksky-algorithms/rsky/blob/main/rsky-pds/src/actor_store/blob/mod.rs">blacksky-algorithms/rsky: <code>actor_store/blob/mod.rs</code></a>, read 2026-12-30 — <code>deleteDereferencedBlobs</code> and <code>dereference_blobs_in</code>, both of which dereference only the blob references <code>enumBlobRefs</code> finds inside the deleted record, and neither of which follows a strong reference; and the 200-operation ceiling the <code>applyWrites</code> handler enforces</li>
 			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/api/com/atproto/sync/getBlob.ts">bluesky-social/atproto: <code>getBlob.ts</code></a> — the <code>307</code> early return taken whenever the blobstore yields a download <abbr title="Uniform Resource Locator">URL</abbr>, and the disk-blobstore path that streams without <code>Range</code> support</li>
 			<li>Live measurements against <code>blacksky.app</code>, 2026-12-30 — the rsky <code>getBlob</code> response headers, the absent <code>Range</code> support, the <code>describeServer</code> response with no <code>blobUploadLimit</code>, and the same blob fetched from <code>cdn.bsky.app</code> for comparison</li>
 			<li><abbr title="Domain Name System">DNS</abbr> lookups of <code>_lexicon.blacksky.community</code>, <code>_lexicon.audience.blacksky.community</code> and <code>_lexicon.assembly.blacksky.community</code>, 2026-12-30 — all three resolving to <code>did:plc:kta7dqcqoamo5ixlajxbtjps</code> (handle <code>blackskyweb.xyz</code>), whose repository publishes the <code>community.blacksky.*</code> schemas as <code>com.atproto.lexicon.schema</code> records</li>
