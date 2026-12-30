@@ -868,21 +868,20 @@ site/self        current  →  release/3m2c…
 				That no longer works. <abbr title="Personal Data Server">PDS</abbr> software was hardened specifically against it.
 			</p>
 			<p>
-				Here is what a <abbr title="Personal Data Server">PDS</abbr> actually returns today, measured on 2026-12-10 against a live Bluesky <abbr title="Personal Data Server">PDS</abbr>, for an <abbr title="HyperText Markup Language">HTML</abbr> blob and an image blob alike:
+				What a <abbr title="Personal Data Server">PDS</abbr> returns is worth reading carefully, because there is no single answer. It depends on how the operator stores blobs.
+			</p>
+			<p>
+				Start with the reference implementation. When it serves a blob's bytes itself — which is what a self-hosted <abbr title="Personal Data Server">PDS</abbr> with a local disk blobstore does — its handler sets three security headers, deliberately and with comments saying why:
 			</p>
 			<figure>
 				<pre><code>
-HTTP/2 200
-content-type: image/jpeg
-content-disposition: attachment; filename="bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka"
+x-content-type-options:  nosniff
+content-disposition:     attachment; filename="&lt;the CID&gt;"
 content-security-policy: default-src 'none'; sandbox
-x-content-type-options: nosniff
-cache-control: private
-access-control-allow-origin: *
 				</code></pre>
 			</figure>
 			<p>
-				Any <em>one</em> of the middle four lines is fatal:
+				Any <em>one</em> of the three is fatal:
 			</p>
 			<dl>
 				<dt><code>content-disposition: attachment</code></dt>
@@ -893,34 +892,56 @@ access-control-allow-origin: *
 
 				<dt><code>x-content-type-options: nosniff</code></dt>
 				<dd>No recovering the type by any other route.</dd>
-
-				<dt><code>cache-control: private</code></dt>
-				<dd>No shared caching, so every visitor hits the <abbr title="Personal Data Server">PDS</abbr> directly.</dd>
 			</dl>
 			<p>
+				Bluesky's own hosts never run that code, though.
+				Their blobs live in Cloudflare R2, so <code>getBlob</code> redirects instead of streaming — <code>302</code> to the account's host, then <code>307</code> to a presigned R2 <abbr title="Uniform Resource Locator">URL</abbr>.
+				Measured on 2026-12-30, this is the response that actually carries the bytes:
+			</p>
+			<figure>
+				<pre><code>
+HTTP/1.1 200 OK
+content-type:        image/jpeg
+content-length:      256555
+content-disposition: attachment; filename="bafkreihwihm6…"
+cache-control:       private
+etag:                "7d4a2073b9b8af3056b094553e606d2b"
+accept-ranges:       bytes
+server:              cloudflare
+				</code></pre>
+			</figure>
+			<p>
+				The Content-Security-Policy and the <code>nosniff</code> are simply not there.
+				Both are set in the handler <em>after</em> the redirect has already been returned, so a <abbr title="Personal Data Server">PDS</abbr> backed by an object store never emits either one.
+				What does survive rides along on the presigned <abbr title="Uniform Resource Locator">URL</abbr>, as <code>response-content-disposition=</code> and <code>response-cache-control=</code> query parameters.
+			</p>
+			<p>
+				So on Bluesky today it is <code>content-disposition: attachment</code>, on its own, that stops a browser rendering the page — and <code>cache-control: private</code>, on its own, that stops anybody putting a shared cache in front of it.
+			</p>
+			<p>
 				And this is not one vendor's policy.
-				Blacksky runs its own <abbr title="Personal Data Server">PDS</abbr> — <strong>rsky</strong>, written in Rust, a separate implementation from Bluesky's TypeScript one.
-				Here is the same request against <code>blacksky.app</code>, measured on 2026-12-30:
+				Blacksky runs its own <abbr title="Personal Data Server">PDS</abbr> — <strong>rsky</strong>, written in Rust, a separate implementation from Bluesky's TypeScript one — and rsky does stream blobs itself.
+				The same request against <code>blacksky.app</code>, also on 2026-12-30:
 			</p>
 			<figure>
 				<pre><code>
 HTTP/2 200
-content-type: image/jpeg
+content-type:            image/jpeg
 content-security-policy: default-src 'none'; sandbox
-x-content-type-options: nosniff
+x-content-type-options:  nosniff
 access-control-allow-origin: *
-x-pds-backend: rsky
+x-pds-backend:           rsky
 				</code></pre>
 			</figure>
 			<p>
-				Fewer lines. No <code>content-disposition: attachment</code>, and no <code>cache-control: private</code>.
-				But the Content-Security-Policy is still there, and it is still fatal on its own.
+				Very nearly the complement of the one above it.
+				No <code>content-disposition</code> and no <code>cache-control</code> — but the Content-Security-Policy <em>is</em> there, and it is fatal on its own.
 				<code>default-src 'none'; sandbox</code> means no stylesheet, no script, no image, no subresource of any kind, and an opaque origin.
 				A page served under it can load nothing and talk to nothing.
 			</p>
 			<p>
-				<mark>That the two implementations differ at all is the more useful observation.</mark>
-				Two independent codebases, two different header sets, the same refusal at the centre of both.
+				<mark>Three header sets, and no two of them agree on which header does the blocking.</mark>
+				What the reference implementation writes, what Bluesky's hosts actually send, and what rsky sends are three different answers — and all three refuse.
 				A design that leaned on any particular <abbr title="Personal Data Server">PDS</abbr>'s serving behaviour would be leaning on something that is not specified, not uniform across implementations, and not promised to stay as it is.
 			</p>
 			<p>
@@ -989,7 +1010,9 @@ from the PDS holding the blob
 				Two of the network's larger operators, with separate codebases and separate motivations, both put another service in front of their blobs — which is the conclusion this design reaches too, for the same reason.
 			</p>
 			<p>
-				One line in that response is encouraging, though. <code>access-control-allow-origin: *</code> — blob reads are unauthenticated and fully cross-origin, so anybody at all can build the serving layer.
+				One line is encouraging, though, and both of them send it.
+				<code>access-control-allow-origin: *</code> — rsky unconditionally, and R2 whenever the request carries an <code>Origin</code>, alongside a <code>Vary: Origin</code>.
+				Blob reads are unauthenticated and fully cross-origin, so anybody at all can build the serving layer.
 			</p>
 		</section>
 		<section>
@@ -1388,8 +1411,8 @@ at://did:plc:alice/community.blacksky.website.site/self
 			<li><a href="https://github.com/blacksky-algorithms/rsky/tree/main/rsky-space">rsky-space</a> — an independent Rust implementation of the <abbr title="AT-Protocol">ATProto</abbr> Spaces primitives: LtHash, the <code>atproto-space-repo-v1</code> commit context, space credentials, and <code>at://{authority}/space/…</code> addressing</li>
 			<li><a href="https://github.com/bluesky-social/atproto/issues/3392">Add restrictions on blobstore consumption</a> — the open request for per-account total storage quotas</li>
 			<li><a href="https://atproto.com/blog/pds-customization-and-metrics">Make the PDS Your Own</a> — <code>PDS_BLOB_UPLOAD_LIMIT</code> and the 300 <abbr title="megabyte">MB</abbr> default</li>
-			<li>Live measurements against <code>bsky.social</code>, <code>porcini.us-east.host.bsky.network</code>, <code>cdn.bsky.app</code> and <code>relay1.us-west.bsky.network</code>, 2026-12-10 — the response headers and the <code>listReposByCollection</code> result quoted above</li>
-			<li>Live measurements against <code>bsky.social</code> and <code>puffball.us-east.host.bsky.network</code>, 2026-12-30 — the <code>302</code> → <code>307</code> → R2 redirect chain, and the <code>206 Partial Content</code> that Cloudflare R2 returns for a <code>Range</code> request</li>
+			<li>Live measurements against <code>bsky.social</code>, <code>porcini.us-east.host.bsky.network</code>, <code>cdn.bsky.app</code> and <code>relay1.us-west.bsky.network</code>, 2026-12-10 — the <abbr title="Content Delivery Network">CDN</abbr> response headers and the <code>listReposByCollection</code> result quoted above</li>
+			<li>Live measurements against <code>bsky.social</code> and <code>puffball.us-east.host.bsky.network</code>, 2026-12-30 — the <code>302</code> → <code>307</code> → R2 redirect chain, the response headers R2 actually returns (no <abbr title="Content Security Policy">CSP</abbr>, no <code>nosniff</code>), the <code>response-content-disposition=</code> and <code>response-cache-control=</code> presigned-<abbr title="Uniform Resource Locator">URL</abbr> parameters, and the <code>206 Partial Content</code> returned for a <code>Range</code> request</li>
 			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/api/com/atproto/sync/getBlob.ts">bluesky-social/atproto: <code>getBlob.ts</code></a> — the <code>307</code> early return taken whenever the blobstore yields a download <abbr title="Uniform Resource Locator">URL</abbr>, and the disk-blobstore path that streams without <code>Range</code> support</li>
 			<li>Live measurements against <code>blacksky.app</code>, 2026-12-30 — the rsky <code>getBlob</code> response headers, the absent <code>Range</code> support, the <code>describeServer</code> response with no <code>blobUploadLimit</code>, and the same blob fetched from <code>cdn.bsky.app</code> for comparison</li>
 			<li><abbr title="Domain Name System">DNS</abbr> lookups of <code>_lexicon.blacksky.community</code>, <code>_lexicon.audience.blacksky.community</code> and <code>_lexicon.assembly.blacksky.community</code>, 2026-12-30 — all three resolving to <code>did:plc:kta7dqcqoamo5ixlajxbtjps</code> (handle <code>blackskyweb.xyz</code>), whose repository publishes the <code>community.blacksky.*</code> schemas as <code>com.atproto.lexicon.schema</code> records</li>
