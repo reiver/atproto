@@ -959,6 +959,81 @@ site/self        current  →  release/3m2c…
 				</p>
 			</dd>
 		</dl>
+		<section>
+			<h1>One Thousand Uploads Per Day</h1>
+			<p>
+				Step 3 has a ceiling on it that nothing above would lead you to expect.
+				<code>com.atproto.repo.uploadBlob</code> carries a rate limit of <strong>1,000 calls per day, keyed on the <abbr title="Decentralized IDentifier">DID</abbr></strong>, and both implementations have it at the same numbers.
+			</p>
+			<figure>
+				<pre><code>
+packages/pds/src/api/com/atproto/repo/uploadBlob.ts
+
+    rateLimit: {
+      calcKey: ({ auth }) =&gt; auth.credentials.did,
+      durationMs: DAY,
+      points: 1000,
+    },
+
+rsky-pds/src/rate_limits.rs
+
+    pub const UPLOAD_BLOB: [Limit; 1] = [limit(
+        "uploadBlob",
+        "com.atproto.repo.uploadBlob-0",
+        DAY,
+        1000,
+    )];
+				</code></pre>
+			</figure>
+			<p>
+				It counts <em>blobs</em>, not bytes. That is precisely the wrong shape for a website.
+				A single 300 <abbr title="mebibyte">MiB</abbr> video is one call. A plain static site of seven thousand small files is seven thousand, and <mark>a site at the sharding threshold this design proposes cannot be deployed for the first time in under a week</mark>.
+				The two numbers were picked by different people for different reasons and nobody reconciled them: the roughly 7,000-file figure falls out of a 1 <abbr title="mebibyte">MiB</abbr> record and a 150-byte entry, and 1,000 a day falls out of what a social account plausibly needs.
+			</p>
+			<p>
+				Four details make it sharper than the raw number suggests.
+			</p>
+			<dl>
+				<dt>It is off by default, and on where it matters.</dt>
+				<dd>
+					<p>
+						Both implementations gate the whole table behind <code>PDS_RATE_LIMITS_ENABLED</code>, which defaults to false. So a self-hosted <abbr title="Personal Data Server">PDS</abbr> very likely has no such limit, and a hosted one very likely does.
+						This is the same shape as the blob size limit: not a protocol constant, an operator policy, and the deploy tool meets it as a surprise rather than as a specification.
+					</p>
+				</dd>
+
+				<dt>It is per account, not per website.</dt>
+				<dd>
+					<p>
+						The key is the <abbr title="Decentralized IDentifier">DID</abbr>. Every website in the repository draws on the same thousand, and so does everything else the account does — a repository that is a person’s social account is spending the same budget on the images in their posts.
+					</p>
+				</dd>
+
+				<dt>The window is fixed, not rolling.</dt>
+				<dd>
+					<p>
+						A thousand uploads is not a steady trickle of forty-one an hour. It is a thousand, and then a wall until the window turns over.
+					</p>
+				</dd>
+
+				<dt>Every attempt costs a point.</dt>
+				<dd>
+					<p>
+						The limiter runs before the handler, so a blob the <abbr title="Personal Data Server">PDS</abbr> already has still spends budget to re-upload.
+						Which takes some of the shine off “it resumes” above: resumption is free in bytes and in correctness, and it is not free here.
+					</p>
+				</dd>
+			</dl>
+			<p>
+				Unlike <code>blobUploadLimit</code> there is no <code>describeServer</code> field for any of this, so a tool cannot ask before it starts.
+				It does not have to wait for a <code>429</code> either: the limiter sets <code>RateLimit-Limit</code>, <code>RateLimit-Remaining</code>, <code>RateLimit-Reset</code> and <code>RateLimit-Policy</code> on ordinary successful responses, so the first upload of a deploy comes back carrying <code>ratelimit-policy: 1000;w=86400</code> and the real remaining budget.
+				A deploy tool should read them, and a deploy tool for large sites has to be able to stop at the wall, keep what it has, and carry on tomorrow — which makes the first deploy of a big site a multi-day operation with state on disk, not a command that either works or does not.
+			</p>
+			<p>
+				Steady state is fine, and it is worth saying so plainly. “Only changed bytes move” means an established site spends one point per changed file, and a thousand changed files in one day is not a thing that happens to a website.
+				It is the first deploy, and a restore from backup into a fresh account, that run into the wall — which is to say, the two occasions when the site is not up yet.
+			</p>
+		</section>
 	</section>
 	<section>
 		<h1>Serving: The Part <abbr title="AT-Protocol">ATProto</abbr> Does Not Give You</h1>
@@ -1519,6 +1594,7 @@ at://did:plc:alice/community.blacksky.website.site/self
 			<li><a href="https://atproto.com/blog/pds-customization-and-metrics">Make the PDS Your Own</a> — <code>PDS_BLOB_UPLOAD_LIMIT</code> and the 300 <abbr title="megabyte">MB</abbr> default</li>
 			<li>Live measurements against <code>bsky.social</code>, <code>porcini.us-east.host.bsky.network</code>, <code>cdn.bsky.app</code> and <code>relay1.us-west.bsky.network</code>, 2026-12-10 — the <abbr title="Content Delivery Network">CDN</abbr> response headers and the <code>listReposByCollection</code> result quoted above</li>
 			<li>Live measurements against <code>bsky.social</code> and <code>puffball.us-east.host.bsky.network</code>, 2026-12-30 — the <code>302</code> → <code>307</code> → R2 redirect chain, the response headers R2 actually returns (no <abbr title="Content Security Policy">CSP</abbr>, no <code>nosniff</code>), the <code>response-content-disposition=</code> and <code>response-cache-control=</code> presigned-<abbr title="Uniform Resource Locator">URL</abbr> parameters, and the <code>206 Partial Content</code> returned for a <code>Range</code> request</li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/api/com/atproto/repo/uploadBlob.ts">bluesky-social/atproto: <code>uploadBlob.ts</code></a> and <a href="https://github.com/blacksky-algorithms/rsky/blob/main/rsky-pds/src/rate_limits.rs">blacksky-algorithms/rsky: <code>rate_limits.rs</code></a>, read 2026-12-30 — the 1,000-per-day per-<abbr title="Decentralized IDentifier">DID</abbr> <code>uploadBlob</code> limit in both implementations, the <code>PDS_RATE_LIMITS_ENABLED</code> gate that defaults to false, the fixed-window implementation, and the <code>RateLimit-*</code> headers set on ordinary responses; plus <code>xrpc-server/src/server.ts</code>, where the route limiter is consumed before the handler runs</li>
 			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/actor-store/blob/transactor.ts">bluesky-social/atproto: <code>transactor.ts</code></a>, <a href="https://github.com/bluesky-social/atproto/blob/main/packages/lex/lex-data/src/blob.ts"><code>lex-data/blob.ts</code></a> and <a href="https://github.com/blacksky-algorithms/rsky/blob/main/rsky-pds/src/actor_store/blob/mod.rs">blacksky-algorithms/rsky: <code>actor_store/blob/mod.rs</code></a>, read 2026-12-30 — <code>deleteDereferencedBlobs</code> and <code>dereference_blobs_in</code>, both of which dereference only the blob references <code>enumBlobRefs</code> finds inside the deleted record, and neither of which follows a strong reference; and the 200-operation ceiling the <code>applyWrites</code> handler enforces</li>
 			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/api/com/atproto/sync/getBlob.ts">bluesky-social/atproto: <code>getBlob.ts</code></a> — the <code>307</code> early return taken whenever the blobstore yields a download <abbr title="Uniform Resource Locator">URL</abbr>, and the disk-blobstore path that streams without <code>Range</code> support</li>
 			<li>Live measurements against <code>blacksky.app</code>, 2026-12-30 — the rsky <code>getBlob</code> response headers, the absent <code>Range</code> support, the <code>describeServer</code> response with no <code>blobUploadLimit</code>, and the same blob fetched from <code>cdn.bsky.app</code> for comparison</li>
