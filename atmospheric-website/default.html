@@ -101,6 +101,8 @@
 			<p>
 				Every <abbr title="AT-Protocol">ATProto</abbr> account owns one <strong>repository</strong>: a signed, append-only collection of <abbr title="JavaScript Object Notation">JSON</abbr>-like documents called <strong>records</strong>.
 				A Bluesky post is a record. So is a like, a follow, a profile.
+				A Blacksky post is the same record type in the same kind of repository.
+				Blacksky is a different set of services — its own <abbr title="Personal Data Server">PDS</abbr>, relay, feeds and moderation — rather than a different protocol, and that matters for everything below: there is one data model underneath both, so a design that works in one works in the other.
 			</p>
 			<p>
 				A record has no author field and no identifier field.
@@ -410,7 +412,7 @@ POST  https://pds.example.com/xrpc/com.atproto.repo.deleteRecord
 		</p>
 		<figure>
 			<pre><code>
-at://did:plc:alice/community.lexicon.website.file//css/main.css      ← does not work
+at://did:plc:alice/community.blacksky.website.file//css/main.css      ← does not work
 				</code></pre>
 		</figure>
 		<p>
@@ -492,10 +494,10 @@ A-Z   a-z   0-9   .   -   _   :   ~
 					<tr><th>Collection</th><th>Record key</th><th></th><th>What it is</th></tr>
 				</thead>
 				<tbody>
-					<tr><td><code>community.lexicon.website.site</code></td><td><code>any</code></td><td><strong>mutable</strong></td><td>the pointer — one per website</td></tr>
-					<tr><td><code>community.lexicon.website.release</code></td><td><code>tid</code></td><td>immutable</td><td>one version of the whole site</td></tr>
-					<tr><td><code>community.lexicon.website.manifest</code></td><td><code>tid</code></td><td>immutable</td><td>spill-over file list, for large sites</td></tr>
-					<tr><td><code>community.lexicon.website.routing</code></td><td><code>tid</code></td><td>immutable</td><td>index filenames, redirects, headers</td></tr>
+					<tr><td><code>community.blacksky.website.site</code></td><td><code>any</code></td><td><strong>mutable</strong></td><td>the pointer — one per website</td></tr>
+					<tr><td><code>community.blacksky.website.release</code></td><td><code>tid</code></td><td>immutable</td><td>one version of the whole site</td></tr>
+					<tr><td><code>community.blacksky.website.manifest</code></td><td><code>tid</code></td><td>immutable</td><td>spill-over file list, for large sites</td></tr>
+					<tr><td><code>community.blacksky.website.routing</code></td><td><code>tid</code></td><td>immutable</td><td>index filenames, redirects, headers</td></tr>
 				</tbody>
 			</table>
 		</figure>
@@ -507,7 +509,7 @@ A-Z   a-z   0-9   .   -   _   :   ~
 		</p>
 		<figure>
 			<pre><code>
-    community.lexicon.website.site/self          ← the only mutable record
+    community.blacksky.website.site/self          ← the only mutable record
          │                      │
  current │                      │ routing
          ▼                      ▼
@@ -530,14 +532,14 @@ A-Z   a-z   0-9   .   -   _   :   ~
 			<figure>
 				<pre><code>
 {
-  "$type": "community.lexicon.website.site",
+  "$type": "community.blacksky.website.site",
   "name": "reiver.link",
   "current": {
-    "uri": "at://did:plc:alice/community.lexicon.website.release/3m2kqz7x4bc2s",
+    "uri": "at://did:plc:alice/community.blacksky.website.release/3m2kqz7x4bc2s",
     "cid": "bafyreihx3nq6vd4jlmzt2wc7kpnxs5rgu4e6ybzk3tqvh2mfdwlc5jq7ai"
   },
   "routing": {
-    "uri": "at://did:plc:alice/community.lexicon.website.routing/3m2kqz7x4bc2s",
+    "uri": "at://did:plc:alice/community.blacksky.website.routing/3m2kqz7x4bc2s",
     "cid": "bafyreib4qmj7xkn2vpsd6hwcz3gtlyr5e8af9uqkm4vtnb3jsxcd7wpr2y"
   },
   "domains": [ "reiver.link", "www.reiver.link" ],
@@ -562,10 +564,10 @@ A-Z   a-z   0-9   .   -   _   :   ~
 			<figure>
 				<pre><code>
 {
-  "$type": "community.lexicon.website.release",
-  "site": "at://did:plc:alice/community.lexicon.website.site/self",
-  "routing": { "uri": "at://…/community.lexicon.website.routing/3m2kqz7x4bc2s", "cid": "bafyrei…" },
-  "prev":    { "uri": "at://…/community.lexicon.website.release/3m2kqy1a9rr2n", "cid": "bafyrei…" },
+  "$type": "community.blacksky.website.release",
+  "site": "at://did:plc:alice/community.blacksky.website.site/self",
+  "routing": { "uri": "at://…/community.blacksky.website.routing/3m2kqz7x4bc2s", "cid": "bafyrei…" },
+  "prev":    { "uri": "at://…/community.blacksky.website.release/3m2kqy1a9rr2n", "cid": "bafyrei…" },
   "createdAt": "2026-12-10T17:00:00.000Z",
   "entries": [
     { "path": "/default.html",
@@ -607,7 +609,7 @@ A-Z   a-z   0-9   .   -   _   :   ~
 			<figure>
 				<pre><code>
 {
-  "$type": "community.lexicon.website.routing",
+  "$type": "community.blacksky.website.routing",
   "index": [ "default.html", "default.gmni", "index.html" ],
   "notFound": "/404.html",
   "redirects": [
@@ -896,7 +898,34 @@ access-control-allow-origin: *
 				<dd>No shared caching, so every visitor hits the <abbr title="Personal Data Server">PDS</abbr> directly.</dd>
 			</dl>
 			<p>
-				A <code>Range</code> request was also tested, asking for the first hundred bytes. The server returned all 256,555 of them.
+				And this is not one vendor's policy.
+				Blacksky runs its own <abbr title="Personal Data Server">PDS</abbr> — <strong>rsky</strong>, written in Rust, a separate implementation from Bluesky's TypeScript one.
+				Here is the same request against <code>blacksky.app</code>, measured on 2026-12-30:
+			</p>
+			<figure>
+				<pre><code>
+HTTP/2 200
+content-type: image/jpeg
+content-security-policy: default-src 'none'; sandbox
+x-content-type-options: nosniff
+access-control-allow-origin: *
+x-pds-backend: rsky
+				</code></pre>
+			</figure>
+			<p>
+				Fewer lines. No <code>content-disposition: attachment</code>, and no <code>cache-control: private</code>.
+				But the Content-Security-Policy is still there, and it is still fatal on its own.
+				<code>default-src 'none'; sandbox</code> means no stylesheet, no script, no image, no subresource of any kind, and an opaque origin.
+				A page served under it can load nothing and talk to nothing.
+			</p>
+			<p>
+				<mark>That the two implementations differ at all is the more useful observation.</mark>
+				Two independent codebases, two different header sets, the same refusal at the centre of both.
+				A design that leaned on any particular <abbr title="Personal Data Server">PDS</abbr>'s serving behaviour would be leaning on something that is not specified, not uniform across implementations, and not promised to stay as it is.
+			</p>
+			<p>
+				A <code>Range</code> request was tested against both, asking for the first hundred bytes.
+				Bluesky's <abbr title="Personal Data Server">PDS</abbr> returned all 256,555 of them; Blacksky's returned all 25,243,548 of them.
 				<strong>No range support means no video seeking.</strong>
 			</p>
 			<p>
@@ -913,7 +942,27 @@ cache-control: public, max-age=604800
 				</code></pre>
 			</figure>
 			<p>
-				Bluesky does not serve media from the <abbr title="Personal Data Server">PDS</abbr> either.
+				And so does Blacksky.
+				A blob stored on Blacksky's rsky <abbr title="Personal Data Server">PDS</abbr> still reaches a browser through a <abbr title="Content Delivery Network">CDN</abbr> rather than from the server holding it.
+				Here is one Blacksky-hosted account's avatar — same <abbr title="Decentralized IDentifier">DID</abbr>, same <abbr title="Content IDentifier">CID</abbr>, same bytes — fetched both ways on 2026-12-30:
+			</p>
+			<figure>
+				<pre><code>
+from the CDN
+    content-type:            image/jpeg
+    content-disposition:     inline; filename="bafkreigd2bpf….jpg"
+    cache-control:           public, max-age=604800
+
+from the PDS holding the blob
+    content-type:            image/jpeg
+    content-security-policy: default-src 'none'; sandbox
+    x-content-type-options:  nosniff
+    x-pds-backend:           rsky
+				</code></pre>
+			</figure>
+			<p>
+				Neither Bluesky nor Blacksky serves media from the <abbr title="Personal Data Server">PDS</abbr>.
+				Two of the network's larger operators, with separate codebases and separate motivations, both put another service in front of their blobs — which is the conclusion this design reaches too, for the same reason.
 			</p>
 			<p>
 				One line in that response is encouraging, though. <code>access-control-allow-origin: *</code> — blob reads are unauthenticated and fully cross-origin, so anybody at all can build the serving layer.
@@ -961,7 +1010,7 @@ content-security-policy: &lt;the site's own policy&gt;
 				<dd>Everything below the site record is immutable and content-addressed. The only mutable thing in the entire system is two strong references inside one small record. Invalidation means re-reading that one record.</dd>
 
 				<dt>Deploy notifications are free.</dt>
-				<dd>The serving service subscribes to the firehose. A commit touching <code>community.lexicon.website.site</code> for a known <abbr title="Decentralized IDentifier">DID</abbr> <em>is</em> the deploy notification. No webhooks, no polling.</dd>
+				<dd>The serving service subscribes to the firehose. A commit touching <code>community.blacksky.website.site</code> for a known <abbr title="Decentralized IDentifier">DID</abbr> <em>is</em> the deploy notification. No webhooks, no polling.</dd>
 			</dl>
 			<p>
 				Subresource integrity comes free too.
@@ -1007,9 +1056,9 @@ at://did:plc:alice/site.standard.publication/3lwafzkjqm25s
 			</p>
 			<figure>
 				<pre><code>
-GET https://reiver.link/.well-known/community.lexicon.website
+GET https://reiver.link/.well-known/community.blacksky.website
 
-at://did:plc:alice/community.lexicon.website.site/self
+at://did:plc:alice/community.blacksky.website.site/self
 				</code></pre>
 			</figure>
 			<p>
@@ -1118,8 +1167,18 @@ at://did:plc:alice/community.lexicon.website.site/self
 		<section>
 			<h1>Video</h1>
 			<p>
-				A Bluesky repository host currently allows blobs up to 300 <abbr title="megabyte">MB</abbr>, which is generous.
-				But that number is <em>not discoverable</em>: most servers do not report a <code>blobUploadLimit</code> at all, so a deploy tool cannot ask.
+				A Bluesky repository host currently allows blobs up to 300 <abbr title="mebibyte">MiB</abbr>, which is generous.
+				That is a deployment setting rather than a default, though.
+				Both implementations ship the same <code>5 * 1024 * 1024</code> in source — <code>packages/pds/src/config/config.ts</code> and <code>rsky-pds/src/config/mod.rs</code> — and Bluesky's own installer raises it to <code>PDS_BLOB_UPLOAD_LIMIT=314572800</code>.
+				<code>blacksky.app</code> is holding blobs of at least 25 <abbr title="megabyte">MB</abbr> today, so theirs is raised too.
+				What differs between hosts is operator policy, not implementation.
+			</p>
+			<p>
+				The number is discoverable, but only from the right server.
+				<code>com.atproto.server.describeServer</code> carries an optional <code>blobUploadLimit</code>, and an account's actual <abbr title="Personal Data Server">PDS</abbr> answers it — <code>porcini.us-east.host.bsky.network</code> returned <code>314572800</code> on 2026-12-30.
+				The entryway at <code>bsky.social</code> did not, so a deploy tool that asks the handle's apex instead of resolving the <abbr title="Decentralized IDentifier">DID</abbr> to its <abbr title="Personal Data Server">PDS</abbr> gets nothing.
+				Nor did <code>blacksky.app</code>, although current rsky emits one.
+				So a tool can ask — it has to ask the right host, and be ready for silence.
 				ATFile hit exactly this and hardcodes a conservative default rather than guessing.
 			</p>
 			<p>
@@ -1178,6 +1237,7 @@ at://did:plc:alice/community.lexicon.website.site/self
 			<p>
 				<a href="../space/"><abbr title="AT-Protocol">ATProto</abbr> Spaces</a> — the proposed mechanism for data that is not public — does support blobs, through <code>com.atproto.space.getBlob</code> and <code>com.atproto.space.listBlobs</code>.
 				So a members-only website is buildable.
+				And it is further along than “proposed” suggests: Blacksky has an independent Rust implementation of the space primitives in <code>rsky-space</code> — the LtHash set commitment, the deniable commit context, and the credential <abbr title="JSON Web Token">JWT</abbr>s — with the <abbr title="Personal Data Server">PDS</abbr>-side hosting of permissioned repositories deferred until the serialization settles upstream.
 			</p>
 			<p>
 				It is not a small change, though.
@@ -1195,7 +1255,7 @@ at://did:plc:alice/community.lexicon.website.site/self
 		<h1>What You Get That Ordinary Hosting Does Not</h1>
 		<ul>
 			<li><p>The website moves with the <abbr title="Decentralized IDentifier">DID</abbr>. Change <abbr title="Personal Data Server">PDS</abbr>, keep the site, keep the <abbr title="Uniform Resource Locator">URL</abbr>. (Copy the blobs yourself — see above.)</p></li>
-			<li><p>Every release is a permanently citable snapshot. <code>at://did:plc:alice/community.lexicon.website.release/3m2b…</code> means the same bytes forever. “The site as it was on Tuesday” is an address.</p></li>
+			<li><p>Every release is a permanently citable snapshot. <code>at://did:plc:alice/community.blacksky.website.release/3m2b…</code> means the same bytes forever. “The site as it was on Tuesday” is an address.</p></li>
 			<li><p>Every byte is content-addressed, so integrity is checkable by anyone, against anything, without trusting the server.</p></li>
 			<li><p>Rollback is a three-hundred-byte write. And it works because the old bytes were never deleted.</p></li>
 			<li><p>Deduplication across versions is automatic and was not implemented by anybody.</p></li>
@@ -1208,12 +1268,13 @@ at://did:plc:alice/community.lexicon.website.site/self
 		<ol>
 			<li>
 				<p>
-					<code>community.lexicon.website.*</code> has not been registered yet. It needs to be, before anybody writes code — the <abbr title="Namespaced IDentifier">NSID</abbr> is embedded in every record and there is no cheap migration later.
+					<code>community.blacksky.website.*</code> has not been registered yet. It needs to be, before anybody writes code — the <abbr title="Namespaced IDentifier">NSID</abbr> is embedded in every record and there is no cheap migration later.
 				</p>
 				<p>
-					Concretely that means a <abbr title="TeXT">TXT</abbr> record at <code>_lexicon.website.lexicon.community</code> naming the publishing <abbr title="Decentralized IDentifier">DID</abbr>, and the four schemas published as <code>com.atproto.lexicon.schema</code> records in that account's repository.
-					The neighbours already work this way — <code>_lexicon.location.lexicon.community</code> resolves today.
-					And because the lookup is not hierarchical, <code>website</code> needs its own record. It cannot inherit one.
+					Concretely that means a <abbr title="TeXT">TXT</abbr> record at <code>_lexicon.website.blacksky.community</code> naming the publishing <abbr title="Decentralized IDentifier">DID</abbr>, and the four schemas published as <code>com.atproto.lexicon.schema</code> records in that account's repository.
+					The neighbours already work this way — <code>_lexicon.audience.blacksky.community</code> and <code>_lexicon.assembly.blacksky.community</code> both resolve today, to the <abbr title="Decentralized IDentifier">DID</abbr> behind the handle <code>blackskyweb.xyz</code>, whose repository holds the <code>community.blacksky.audience.*</code> and <code>community.blacksky.assembly.*</code> schemas.
+					And because the lookup is not hierarchical, <code>website</code> needs its own record.
+					It cannot inherit one — not even from <code>_lexicon.blacksky.community</code>, which already exists.
 				</p>
 			</li>
 			<li>
@@ -1299,9 +1360,13 @@ at://did:plc:alice/community.lexicon.website.site/self
 			<li><a href="https://danielmangum.com/posts/this-website-is-hosted-on-bluesky/">This Website is Hosted on Bluesky</a> — the 2024 single-blob experiment, including the <code>InvalidMimeType</code> rejection that shows a <abbr title="Personal Data Server">PDS</abbr> enforces its own view of a blob's type</li>
 			<li><a href="https://geesawra.industries/3lyilpgnku22n">Hosting a website on your ATProto PDS</a> and <a href="https://github.com/geesawra/atpage">atpage</a> — a multi-file approach with a directory-walking publisher and a WebAssembly service worker as the serving layer</li>
 			<li><a href="https://github.com/ziodotsh/atfile">ATFile</a> — arbitrary files in a <abbr title="Personal Data Server">PDS</abbr>; the source of the <code>accept: "*/*"</code> precedent, the separate file-metadata-versus-blob-metadata split, and the observation that blob size limits cannot be detected</li>
+			<li><a href="https://github.com/blacksky-algorithms/rsky">rsky</a> — Blacksky's <abbr title="AT-Protocol">ATProto</abbr> implementation in Rust (Apache-2.0), including <code>rsky-pds</code>, whose <code>PDS_BLOB_UPLOAD_LIMIT</code> defaults to 5 <abbr title="mebibyte">MiB</abbr> and whose <code>describeServer</code> emits the upstream <code>blobUploadLimit</code> field</li>
+			<li><a href="https://github.com/blacksky-algorithms/rsky/tree/main/rsky-space">rsky-space</a> — an independent Rust implementation of the <abbr title="AT-Protocol">ATProto</abbr> Spaces primitives: LtHash, the <code>atproto-space-repo-v1</code> commit context, space credentials, and <code>at://{authority}/space/…</code> addressing</li>
 			<li><a href="https://github.com/bluesky-social/atproto/issues/3392">Add restrictions on blobstore consumption</a> — the open request for per-account total storage quotas</li>
 			<li><a href="https://atproto.com/blog/pds-customization-and-metrics">Make the PDS Your Own</a> — <code>PDS_BLOB_UPLOAD_LIMIT</code> and the 300 <abbr title="megabyte">MB</abbr> default</li>
 			<li>Live measurements against <code>bsky.social</code>, <code>porcini.us-east.host.bsky.network</code>, <code>cdn.bsky.app</code> and <code>relay1.us-west.bsky.network</code>, 2026-12-10 — the response headers, the absent <code>Range</code> support, and the <code>listReposByCollection</code> result quoted above</li>
+			<li>Live measurements against <code>blacksky.app</code>, 2026-12-30 — the rsky <code>getBlob</code> response headers, the absent <code>Range</code> support, the <code>describeServer</code> response with no <code>blobUploadLimit</code>, and the same blob fetched from <code>cdn.bsky.app</code> for comparison</li>
+			<li><abbr title="Domain Name System">DNS</abbr> lookups of <code>_lexicon.blacksky.community</code>, <code>_lexicon.audience.blacksky.community</code> and <code>_lexicon.assembly.blacksky.community</code>, 2026-12-30 — all three resolving to <code>did:plc:kta7dqcqoamo5ixlajxbtjps</code> (handle <code>blackskyweb.xyz</code>), whose repository publishes the <code>community.blacksky.*</code> schemas as <code>com.atproto.lexicon.schema</code> records</li>
 		</ul>
 	</section>
 	<footer>
