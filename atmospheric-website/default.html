@@ -925,8 +925,32 @@ x-pds-backend: rsky
 			</p>
 			<p>
 				A <code>Range</code> request was tested against both, asking for the first hundred bytes.
-				Bluesky's <abbr title="Personal Data Server">PDS</abbr> returned all 256,555 of them; Blacksky's returned all 25,243,548 of them.
-				<strong>No range support means no video seeking.</strong>
+				They disagreed, and the disagreement turns out to be the interesting part.
+			</p>
+			<p>
+				Blacksky's rsky streams the blob itself and ignores the header: <code>200</code>, and all 25,243,548 bytes.
+			</p>
+			<p>
+				Bluesky's answered it properly — but the <abbr title="Personal Data Server">PDS</abbr> is not what answered.
+				<code>getBlob</code> there returns a <code>307</code> to a presigned Cloudflare R2 <abbr title="Uniform Resource Locator">URL</abbr>, and R2 is what replies:
+			</p>
+			<figure>
+				<pre><code>
+HTTP/1.1 206 Partial Content
+content-range:  bytes 0-99/256555
+accept-ranges:  bytes
+content-length: 100
+server:         cloudflare
+				</code></pre>
+			</figure>
+			<p>
+				The reference implementation returns that redirect as soon as its blobstore can produce a download <abbr title="Uniform Resource Locator">URL</abbr>.
+				It streams bytes itself only when configured with a local disk blobstore — and that path has no <code>Range</code> handling at all.
+			</p>
+			<p>
+				<mark>So seeking works on Bluesky by accident of the object store behind it, not by anything the protocol or the <abbr title="Personal Data Server">PDS</abbr> software promises.</mark>
+				Change the blobstore and it stops. Move the account to a <abbr title="Personal Data Server">PDS</abbr> that streams its own blobs and it stops.
+				<strong>A design cannot assume range support, so it cannot assume seeking either.</strong>
 			</p>
 			<p>
 				This is not an oversight to be worked around. It is the documented position:
@@ -1182,7 +1206,7 @@ at://did:plc:alice/community.blacksky.website.site/self
 				ATFile hit exactly this and hardcodes a conservative default rather than guessing.
 			</p>
 			<p>
-				And there is no range support, so there is no seeking.
+				And range support is not the protocol's to give — it comes from whatever object store an operator happened to put behind their <abbr title="Personal Data Server">PDS</abbr>, as above — so seeking is not something a site can count on either.
 			</p>
 			<p>
 				Segmented formats fit the blob model well — with <abbr title="HTTP Live Streaming">HLS</abbr> or <abbr title="Dynamic Adaptive Streaming over HTTP">DASH</abbr>, each segment is a blob and the playlist is just another file, and seeking works again because seeking becomes fetching a different segment.
@@ -1364,7 +1388,9 @@ at://did:plc:alice/community.blacksky.website.site/self
 			<li><a href="https://github.com/blacksky-algorithms/rsky/tree/main/rsky-space">rsky-space</a> — an independent Rust implementation of the <abbr title="AT-Protocol">ATProto</abbr> Spaces primitives: LtHash, the <code>atproto-space-repo-v1</code> commit context, space credentials, and <code>at://{authority}/space/…</code> addressing</li>
 			<li><a href="https://github.com/bluesky-social/atproto/issues/3392">Add restrictions on blobstore consumption</a> — the open request for per-account total storage quotas</li>
 			<li><a href="https://atproto.com/blog/pds-customization-and-metrics">Make the PDS Your Own</a> — <code>PDS_BLOB_UPLOAD_LIMIT</code> and the 300 <abbr title="megabyte">MB</abbr> default</li>
-			<li>Live measurements against <code>bsky.social</code>, <code>porcini.us-east.host.bsky.network</code>, <code>cdn.bsky.app</code> and <code>relay1.us-west.bsky.network</code>, 2026-12-10 — the response headers, the absent <code>Range</code> support, and the <code>listReposByCollection</code> result quoted above</li>
+			<li>Live measurements against <code>bsky.social</code>, <code>porcini.us-east.host.bsky.network</code>, <code>cdn.bsky.app</code> and <code>relay1.us-west.bsky.network</code>, 2026-12-10 — the response headers and the <code>listReposByCollection</code> result quoted above</li>
+			<li>Live measurements against <code>bsky.social</code> and <code>puffball.us-east.host.bsky.network</code>, 2026-12-30 — the <code>302</code> → <code>307</code> → R2 redirect chain, and the <code>206 Partial Content</code> that Cloudflare R2 returns for a <code>Range</code> request</li>
+			<li><a href="https://github.com/bluesky-social/atproto/blob/main/packages/pds/src/api/com/atproto/sync/getBlob.ts">bluesky-social/atproto: <code>getBlob.ts</code></a> — the <code>307</code> early return taken whenever the blobstore yields a download <abbr title="Uniform Resource Locator">URL</abbr>, and the disk-blobstore path that streams without <code>Range</code> support</li>
 			<li>Live measurements against <code>blacksky.app</code>, 2026-12-30 — the rsky <code>getBlob</code> response headers, the absent <code>Range</code> support, the <code>describeServer</code> response with no <code>blobUploadLimit</code>, and the same blob fetched from <code>cdn.bsky.app</code> for comparison</li>
 			<li><abbr title="Domain Name System">DNS</abbr> lookups of <code>_lexicon.blacksky.community</code>, <code>_lexicon.audience.blacksky.community</code> and <code>_lexicon.assembly.blacksky.community</code>, 2026-12-30 — all three resolving to <code>did:plc:kta7dqcqoamo5ixlajxbtjps</code> (handle <code>blackskyweb.xyz</code>), whose repository publishes the <code>community.blacksky.*</code> schemas as <code>com.atproto.lexicon.schema</code> records</li>
 		</ul>
