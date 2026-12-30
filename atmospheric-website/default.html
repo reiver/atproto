@@ -756,6 +756,13 @@ site/self        current  →  release/3m2c…
 						<code>bafkreiBBB</code> survives — Tuesday and Wednesday still want it.
 					</p>
 				</li>
+				<li>
+					<p>
+						Now run those last two the other way round. <strong>Roll back to Monday</strong>, then <strong>prune Monday</strong>, because Monday is the oldest release and that is what pruning oldest-first means.
+						The release that just became the live site is deleted, <code>current</code> is left pointing at nothing, and <code>bafkreiAAA</code> — referenced by nothing — goes with it.
+						<abbr title="AT-Protocol">ATProto</abbr> keeps no record history, so there is nothing to undo.
+					</p>
+				</li>
 			</ul>
 			<p>
 				Retention policy is therefore just a count: how many release records do I keep?
@@ -773,9 +780,37 @@ site/self        current  →  release/3m2c…
 				</code></pre>
 			</figure>
 			<p>
-				After a successful deploy, delete release records older than the newest seven.
+				After a successful deploy, delete release records older than the newest seven — <mark>except whichever release <code>current</code> names, which is never prunable at any age</mark>.
 				For a release carrying <code>entries</code>, the <abbr title="Personal Data Server">PDS</abbr> then frees exactly the blobs no surviving release references.
 				For a release carrying <code>shards</code> it frees nothing at all, which is the next section.
+			</p>
+			<p>
+				The exception is worth stating explicitly, because the obvious reading of “delete the oldest” does not contain it, and the failure is unrecoverable rather than merely annoying.
+				It does not bite on the happy path: a prune run immediately after a successful deploy is safe for free, since <code>current</code> was just set to the newest release there is.
+				It bites in two places off that path.
+			</p>
+			<ul>
+				<li>
+					<p>
+						<strong>A rollback further back than <code>releasesKept</code>.</strong>
+						Rolling back is a write to the site record and nothing else — it creates no release and renews nothing. A release eight deploys old that somebody rolls back to is still the eighth oldest, and the next prune is entitled to delete it.
+					</p>
+				</li>
+				<li>
+					<p>
+						<strong>Any prune that is not a deploy’s own step 8.</strong>
+						A nightly cleanup job, a <code>prune</code> subcommand, the sweep for orphaned manifests described below, or a deploy whose step 7 lost its compare-and-swap and ran step 8 anyway. None of those have just written <code>current</code>, and all of them can be looking at a repository somebody rolled back an hour ago.
+					</p>
+				</li>
+			</ul>
+			<p>
+				So the prune is defined against the site record, not against the list of releases, and a tool that cannot read the site record has no business deleting anything.
+				It needs that record regardless — <code>releasesKept</code> is on it, and step 7 needs its <abbr title="Content IDentifier">CID</abbr> to swap against.
+			</p>
+			<p>
+				One consequence is worth noticing even though it destroys nothing.
+				After a rollback, the releases <em>newer</em> than <code>current</code> are precisely the ones that were rolled back from, and they are still the newest, so they go on occupying the retention window and pushing good older releases out of it.
+				Retention after a rollback protects the broken versions first. Pruning forward of <code>current</code> instead would fix that and would also throw away the ability to roll forward again, so it is a choice rather than a bug.
 			</p>
 			<p>
 				It belongs in a record rather than in a deploy tool's configuration file for a specific reason:
@@ -861,7 +896,8 @@ site/self        current  →  release/3m2c…
 			<pre><code>
 1.  Build the site. For each file:  cid := CIDv1(raw, sha256(bytes))
 
-2.  Read the current release. Diff by CID.
+2.  Read the site record    →  its CID, `current`, `releasesKept`.
+    Read the release `current` names. Diff by CID.
 
 3.  For each file whose CID is not already in the old release:
         com.atproto.repo.uploadBlob   →   blob reference
@@ -878,7 +914,7 @@ site/self        current  →  release/3m2c…
         swapRecord: &lt;cid of the site record read in step 2&gt;
 
 8.  Prune, in one applyWrites per batch of 200 operations:
-        every release older than the newest `releasesKept`,
+        every release older than the newest `releasesKept`, except the one `current` names,
         every manifest no surviving release names,
         every routing record neither a surviving release nor the site record names.
 			</code></pre>
