@@ -680,6 +680,81 @@ release/3m2a…    routing → routing/3m2a…
 				And because routing records are separate and immutable, fifty releases whose routing never changed all reference <em>one</em> routing record, which a server fetches once.
 			</p>
 		</section>
+		<section>
+			<h1>What A Path Actually Means</h1>
+			<p>
+				Everything above is written as though <code>path</code> were self-explanatory. It is not, and this is the part of the design most likely to produce two servers that disagree about the same website.
+			</p>
+			<p>
+				The routing record above already uses three conventions in one object, and only one of them is deliberate:
+			</p>
+			<figure>
+				<pre><code>
+entries[].path    "/default.html"     absolute, leading slash
+index[]           "default.html"      filename, no slash at all   ← on purpose
+notFound          "/404.html"         absolute
+redirects[].from  "/old-page"         absolute
+headers[].path    "/assets/*"         absolute, plus a glob nothing defines
+				</code></pre>
+			</figure>
+			<p>
+				The <code>index</code> entries are filenames because they are resolved inside a requested directory, and that is a real distinction worth keeping. The rule it needs is simply that an index entry contains no slash at all.
+				Everywhere else a path is absolute, and the following has to be true of every one of them.
+			</p>
+			<dl>
+				<dt>A path is matched exactly, after normalisation, or not at all.</dt>
+				<dd>
+					<p>
+						There is no prefix matching, no implicit extension, no directory fallback except the <code>index</code> list. A release is a lookup table, not a filesystem.
+						Normalisation means: percent-decode, reject <code>.</code> and <code>..</code> segments, collapse repeated slashes, and normalise the Unicode to <abbr title="Normalization Form Canonical Composition">NFC</abbr>.
+					</p>
+				</dd>
+
+				<dt>Normalisation happens at deploy time, and again identically at serve time.</dt>
+				<dd>
+					<p>
+						The deploy tool writes paths already normalised; the serving service normalises the request the same way and compares. If the two ever disagree the site has files nobody can reach, and nothing will report it.
+						<abbr title="Normalization Form Canonical Composition">NFC</abbr> is not academic here: the same apparent filename can reach a deploy tool as different bytes depending on the filesystem it was authored on — decomposed forms on older macOS volumes being the familiar case — so <code>café.html</code> uploaded from one laptop and linked from another is a real way to lose a file.
+					</p>
+				</dd>
+
+				<dt>Paths are case-sensitive.</dt>
+				<dd>
+					<p>
+						Case folding needs a locale to be correct, and a website does not have one. The cost is that a site authored on a case-insensitive filesystem can contain <code>/Logo.png</code> and link to <code>/logo.png</code> and work locally and nowhere else, so a deploy tool should warn when a release contains two paths differing only in case.
+					</p>
+				</dd>
+
+				<dt>Two entries with the same normalised path make the release invalid.</dt>
+				<dd>
+					<p>
+						Not last-wins, not first-wins — invalid, and rejected by the deploy tool before it is written. A duplicate is how a composed and a decomposed filename, or a case-insensitive filesystem’s two spellings, arrive as two entries that look different and are not. Silently picking one is how a site serves different bytes to different servers.
+					</p>
+				</dd>
+
+				<dt>A trailing slash is part of the request, not part of the path.</dt>
+				<dd>
+					<p>
+						<code>GET /blog/</code> resolves the <code>index</code> list inside <code>/blog/</code>, which the section above already describes. <code>GET /blog</code> does not, and the two must not both serve the same bytes, because one resource with two <abbr title="Uniform Resource Locator">URL</abbr>s defeats the <code>ETag</code> and caching story the design leans on.
+						So: if no entry is exactly <code>/blog</code> and some entry begins <code>/blog/</code>, redirect <code>301</code> to <code>/blog/</code>. One canonical <abbr title="Uniform Resource Locator">URL</abbr> per resource, decided by the server rather than by the author.
+					</p>
+				</dd>
+
+				<dt>A query string is not part of the path, and a fragment never arrives.</dt>
+				<dd>
+					<p>
+						The lookup ignores the query entirely. Nothing in a release can vary by it, which is worth saying out loud, because it is the thing people will try first when they want a dynamic site.
+					</p>
+				</dd>
+			</dl>
+			<p>
+				One consequence of percent-decoding before matching is worth noticing: <code>%2F</code> decodes to a slash, so it cannot survive inside a segment, and a file whose name genuinely contains a slash is unrepresentable.
+				That is the same limitation that kept the file list out of record keys in the first place, arriving a second time by a different route, and it is just as fine — no filesystem anybody deploys from allows it either.
+			</p>
+			<p>
+				None of this is interesting, and that is the point. It is the part a specification has to state because every implementer will otherwise choose differently and all of them will be defensible.
+			</p>
+		</section>
 	</section>
 	<section>
 		<h1>What A Release Really Is</h1>
