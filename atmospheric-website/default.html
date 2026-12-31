@@ -914,6 +914,8 @@ site/self        current  →  release/3m2c…
         current  →  the new release
         routing  →  the new routing record
         swapRecord: &lt;cid of the site record read in step 2&gt;
+    If the swap fails:  deleteRecord everything written in steps 4-6,
+                        then start again at step 2.
 
 8.  Prune, in one applyWrites per batch of 200 operations:
         every release older than the newest `releasesKept`, except the one `current` names,
@@ -944,12 +946,13 @@ site/self        current  →  release/3m2c…
 				</p>
 			</dd>
 
-			<dt>Concurrent deploys cannot clobber each other.</dt>
+			<dt>Concurrent deploys cannot clobber the live site.</dt>
 			<dd>
 				<p>
 					<code>putRecord</code> takes a <code>swapRecord</code> parameter: compare-and-swap against the previous record's <abbr title="Content IDentifier">CID</abbr>.
 					If somebody else deployed during the upload, the write fails instead of silently winning.
 					(<code>applyWrites</code> has the same facility at commit granularity via <code>swapCommit</code>.)
+					It protects the site record and nothing else, which is less than it sounds like; the last section below is about what the losing deploy goes through.
 				</p>
 			</dd>
 
@@ -1069,6 +1072,48 @@ rsky-pds/src/rate_limits.rs
 			<p>
 				One loose end this ties off: a deploy abandoned halfway now leaves <em>manifests</em> behind rather than only temporary blobs, and manifests do not expire.
 				They are exactly the orphans the prune rule above already has to sweep for — records in the <code>manifest</code> collection that no release names — so the cleanup was already written. It is now load-bearing rather than defensive.
+			</p>
+		</section>
+		<section>
+			<h1>What Two Deploys Do To Each Other</h1>
+			<p>
+				The compare-and-swap in step 7 is precise about what it protects, and it is worth being equally precise.
+				It protects one write: the site record. Steps 3 through 6 happen outside it, and two things out there are worth knowing about.
+			</p>
+			<p>
+				<strong>A deploy can be killed before it ever reaches the swap.</strong>
+				Step 3’s economy depends on reusing the old release’s blob references verbatim for unchanged files, and those references are good only while something still holds them.
+				If a second deploy finishes and prunes while the first is still uploading, every blob that only the pruned release referenced is deleted on the spot — there is no grace period on that path — and the first deploy’s step 6 fails:
+			</p>
+			<figure>
+				<pre><code>
+InvalidRequestError   BlobNotFound   "Could not find blob: bafkreiAAA"
+				</code></pre>
+			</figure>
+			<p>
+				That is a safe failure. Nothing live moved, nothing is half-deployed, and the records that would have been wrong were never written.
+				It is not, however, a failure to retry at step 6: the blob references the tool is holding are stale by definition. It has to go back to step 2, re-diff against whatever is current now, and re-upload what vanished — which costs upload budget it may not have.
+			</p>
+			<p>
+				<strong>And the loser leaves things behind.</strong>
+				A deploy that loses the swap has already created its manifests, its routing record and its release. Those are real records, they reference blobs, and nothing in the protocol will ever remove them.
+				The prune rule actively protects them, too — “older than the newest <code>releasesKept</code>” is measured on record keys, and a release written thirty seconds ago is among the newest there is. So a failed deploy does not merely leak bytes. It takes a slot in the retention window and pushes a real release out of it.
+			</p>
+			<p>
+				The ordinary case is easy, and is now part of step 7: a tool that loses the swap deletes what it wrote before giving up.
+				The hard case is the tool that never gets the chance, because the machine went away between step 6 and step 7.
+			</p>
+			<p>
+				Here the design meets a limit of its own elegance. <mark>Nothing in the repository records whether a release was ever live.</mark>
+			</p>
+			<p>
+				<code>prev</code> comes close enough to be worth ruling out. Every release names the one it replaced, so the deployed releases form a tree and an abandoned one might be expected to dangle off it somewhere recognisable.
+				It does not. An abandoned release’s <code>prev</code> points at whatever was current when its deploy began — a perfectly real release — so it is structurally identical to the release somebody rolled back away from. Both are leaves, both are nobody’s <code>prev</code>, neither is <code>current</code>. One is garbage and the other is the roll-forward target, and nothing distinguishes them.
+			</p>
+			<p>
+				Which is the price of the thing that makes this design good.
+				One small mutable record and no history is what makes deploying and rolling back the same cheap write; it is also what makes <q>was this ever the live site?</q> unanswerable.
+				The choice is to pay for an answer — a short list of recent releases on the site record, which stops it being small — or to accept that an abandoned deploy costs a retention slot and some bytes until <code>releasesKept</code> further deploys age it out. That one is left open below.
 			</p>
 		</section>
 	</section>
@@ -1555,6 +1600,12 @@ at://did:plc:alice/community.blacksky.website.site/self
 			<li>
 				<p>
 					<code>redirects</code> and <code>headers</code> are sketched above but not pinned down. Lexicon evolution rules allow adding optional fields later but never renaming or retyping them, so there is an argument for shipping only <code>index</code> and <code>notFound</code> first and letting real usage shape the rest.
+				</p>
+			</li>
+			<li>
+				<p>
+					How should a release abandoned by a crashed deploy be told apart from one somebody rolled back away from? They are structurally identical, and the first is garbage while the second is the roll-forward target.
+					Recording liveness explicitly — a short list of recent releases on the site record — answers it and costs the site record its smallness. Doing nothing costs a retention slot and some pinned bytes per crashed deploy, which is cheap unless deploys crash often.
 				</p>
 			</li>
 			<li>
