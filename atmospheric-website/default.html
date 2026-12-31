@@ -702,7 +702,7 @@ release/3m2a…    routing → routing/3m2a…
 				If none does, <strong>the blob is deleted along with the record</strong>. There is no grace period on that path.
 			</p>
 			<p>
-				(There is a grace period on the other path. A blob that is uploaded but never referenced is garbage collected after at least an hour. Those are different timers for different situations, and only the first one can destroy something somebody wanted.)
+				(There is a grace period on the other path. A blob that is uploaded and never referenced sits in temporary storage until the server collects it, and the guidance is to <q>allow several hours of grace time before “garbage collecting”, with at least one hour a firm lower bound</q> — a floor on how long a server should wait, not a deadline by which it must act. Those are different timers for different situations, and only the first one can destroy something somebody wanted.)
 			</p>
 			<p>
 				So imagine the file list lived directly on the mutable site record.
@@ -905,6 +905,8 @@ site/self        current  →  release/3m2c…
         reuse the old release's blob reference, verbatim.
 
 4.  If sharded:  createRecord each manifest shard.
+        Interleave with step 3, shard by shard — a manifest pins its own
+        blobs, so they stop being temporary and stop being collectable.
 5.  If routing changed:  createRecord the routing record.
 6.  createRecord the release.
 
@@ -1032,6 +1034,41 @@ rsky-pds/src/rate_limits.rs
 			<p>
 				Steady state is fine, and it is worth saying so plainly. “Only changed bytes move” means an established site spends one point per changed file, and a thousand changed files in one day is not a thing that happens to a website.
 				It is the first deploy, and a restore from backup into a fresh account, that run into the wall — which is to say, the two occasions when the site is not up yet.
+			</p>
+		</section>
+		<section>
+			<h1>And The Clock Is Running On Everything Already Uploaded</h1>
+			<p>
+				Put the rate limit together with the grace period and the naive version of this algorithm stops working.
+				Step 3 uploads every blob; step 6 writes the release that references them. In between, every one of those blobs is in temporary storage, referenced by nothing.
+				If step 3 takes a week, the blobs from day one are a week old and unreferenced by the time the release is written — and <q>several hours</q> was the recommendation.
+			</p>
+			<p>
+				The escape is already in the design, one step further down. <mark>A record that references a blob makes it permanent</mark> — that is the same rule the whole retention story rests on, read forwards instead of backwards.
+				The manifests are records. So step 4 does not have to wait for step 3 to finish: upload one shard’s worth of blobs, write that shard’s manifest immediately, and those blobs stop being temporary and stop being collectable. The next shard starts with a clean clock.
+			</p>
+			<p>
+				Which changes what sharding is for.
+				It was introduced above as a consequence of record size — 7,000 entries is as many as fits in 1 <abbr title="mebibyte">MiB</abbr>. It turns out to be the pinning mechanism as well, and that is the more demanding of the two jobs:
+			</p>
+			<blockquote>
+				<p>
+					Shard at whichever comes first — the entries that fit in a record, or the uploads that fit in the time a server is willing to hold a temporary blob.
+				</p>
+			</blockquote>
+			<p>
+				And it leaves a gap in the middle that the design as stated cannot deploy at all.
+				A site of three thousand files is under the 7,000-entry threshold, so it is not sharded, so it has exactly one record at the end and nothing to pin anything with along the way — and it is over the thousand-a-day upload budget, so it takes three days to upload.
+				Such a site has to shard for a reason that has nothing to do with how big its release record would be.
+			</p>
+			<p>
+				Two things make this less alarming than it reads, and both are worth stating rather than leaning on.
+				Neither reference implementation collects temporary blobs at all — there is no sweep in the TypeScript <abbr title="Personal Data Server">PDS</abbr> and none in rsky, and the specification says servers <em>should</em> collect, not that they do. And the grace period, where it exists, is a server’s own policy, set by the same operator who decided whether the rate limit applies at all.
+				So in practice the two constraints that collide here are both operator policy, and both invisible to the tool until it hits them. That is an argument for the interleaved order rather than a reason to skip it: interleaving costs nothing on a server that never collects anything, and is the difference between working and not on a server that does.
+			</p>
+			<p>
+				One loose end this ties off: a deploy abandoned halfway now leaves <em>manifests</em> behind rather than only temporary blobs, and manifests do not expire.
+				They are exactly the orphans the prune rule above already has to sweep for — records in the <code>manifest</code> collection that no release names — so the cleanup was already written. It is now load-bearing rather than defensive.
 			</p>
 		</section>
 	</section>
@@ -1576,7 +1613,7 @@ at://did:plc:alice/community.blacksky.website.site/self
 		<h1>Sources</h1>
 		<ul>
 			<li><a href="https://atproto.com/specs/blob">AT Protocol: Blobs</a> — the blob reference shape, the <code>raw</code> / <code>sha-256</code> <abbr title="Content IDentifier">CID</abbr> recipe, and the security guidance on serving blobs to browsers</li>
-			<li><a href="https://atproto.com/guides/blob-lifecycle">AT Protocol: Blob Lifecycle</a> — temporary storage, the garbage-collection grace period, and deletion of blobs along with their last referencing record</li>
+			<li><a href="https://atproto.com/guides/blob-lifecycle">AT Protocol: Blob Lifecycle</a> — temporary storage, deletion of blobs along with their last referencing record, and the grace-period guidance quoted above: servers <em>should</em> collect unreferenced temporary blobs, and are <q>recommended to allow several hours of grace time before “garbage collecting”, with at least one hour a firm lower bound</q>. Read 2026-12-30; on the same date, neither <code>packages/pds</code> (no untethered-blob sweep; <code>disk-blobstore.ts</code> never expires its temp directory) nor <code>rsky-pds</code> implements such a sweep at all</li>
 			<li><a href="https://atproto.com/specs/data-model">AT Protocol: Data Model</a> and <a href="https://atproto.com/specs/repository">Repository</a> — <abbr title="Concise Binary Object Representation">CBOR</abbr> encoding, <abbr title="Content IDentifier">CID</abbr> formats, repository paths, and what a <abbr title="Content Addressable aRchive">CAR</abbr> export does and does not contain</li>
 			<li><a href="https://atproto.com/specs/record-key">AT Protocol: Record Key</a> — the character set that makes paths-as-record-keys impossible</li>
 			<li><a href="https://atproto.com/specs/sync">AT Protocol: Sync</a> — firehose event shapes, the deprecated and always-empty <code>blobs</code> field, and the 2,000,000-byte and 200-operation commit limits</li>
